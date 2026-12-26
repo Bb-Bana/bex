@@ -218,3 +218,223 @@ fun StudioHomeScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color.White.copy(alpha = 0.16f),
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onMountFolder)
+                                    .testTag("hero_mount_folder_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.DriveFolderUpload,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Mount", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Launchpad Grid (2x2)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickActionTile(
+                        icon = Icons.Rounded.PhotoLibrary,
+                        title = "Gallery Picker",
+                        subtitle = "Photos & videos",
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = onPickGallery,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_pick_gallery"),
+                    )
+                    QuickActionTile(
+                        icon = Icons.Rounded.Link,
+                        title = "Stream URL",
+                        subtitle = "HLS, DASH, MP4, MP3",
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onClick = onOpenStreamDialog,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_stream_url"),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickActionTile(
+                        icon = Icons.Rounded.CreateNewFolder,
+                        title = "File Manager",
+                        subtitle = "Dual-pane & ZIP",
+                        accent = MaterialTheme.colorScheme.tertiary,
+                        onClick = onOpenFilesTab,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_open_files"),
+                    )
+                    QuickActionTile(
+                        icon = Icons.Rounded.VideoLibrary,
+                        title = "Mount Folder",
+                        subtitle = "Downloads, Music, SD",
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = onMountFolder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_mount_folder"),
+                    )
+                }
+            }
+        }
+
+        // Continue Watching / Recent Playback
+        if (recentMedia.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(title = "Continue Playing")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(recentMedia, key = { it.uri }) { media ->
+                            RecentMediaCard(
+                                item = media,
+                                onPlay = { onPlayMedia(media, recentMedia) },
+                                onRemove = { onRemoveRecent(media.uri) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Open Streams Showcase (real playable Creative Commons streams)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(
+                    title = "Open Streams",
+                    actionLabel = "Custom URL",
+                    onAction = onOpenStreamDialog,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(openStreams, key = { it.uri }) { stream ->
+                        OpenStreamCard(
+                            item = stream,
+                            onClick = { onPlayMedia(stream, openStreams) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Mounted Folders
+        if (mountedRoots.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Mounted Folders",
+                        actionLabel = "Mount +",
+                        onAction = onMountFolder,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(mountedRoots, key = { it.treeUri }) { root ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                                    .clickable { onOpenMountedRoot(root) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(root.displayName, style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Storage Snapshot Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenToolsTab)
+                    .testTag("home_storage_card"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StorageDonutChart(
+                        usedRatio = usedRatio,
+                        centerLabel = "${(usedRatio * 100).toInt()}%",
+                        centerSubLabel = "USED",
+                        modifier = Modifier.size(92.dp),
+                        strokeWidth = 9.dp,
+                    )
+                    Spacer(modifier = Modifier.width(18.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text("Device Storage", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "${formatBytes(storageStats.deviceUsedBytes)} of ${formatBytes(storageStats.deviceTotalBytes)} used",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MiniStat("Workspace", formatBytes(storageStats.workspaceTotalBytes))
+                            MiniStat("Trash", formatBytes(storageStats.trashBytes))
+                            MiniStat("Files", "${storageStats.totalFileCount}")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Favorites strip
+        if (favorites.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(title = "Starred (${favorites.size})")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        favorites.take(4).forEach { fav ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        if (fav.kind == "MEDIA") {
+                                            val kind = if (fav.mimeType.startsWith("audio/")) MediaKind.AUDIO else MediaKind.VIDEO
+                                            onPlayMedia(
+                                                BexMediaItem(fav.uri, fav.title, "Starred Media", kind, fav.mimeType, sizeBytes = fav.sizeBytes),
+                                                emptyList(),
+                                            )
+                                        } else {
+                                            onOpenFilesTab()
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
