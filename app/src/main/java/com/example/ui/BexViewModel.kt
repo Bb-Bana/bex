@@ -658,3 +658,223 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
             emitMessage("Unable to share selected file(s)")
         }
     }
+
+    // ---- External System Pickers Integration ----
+
+    fun handlePickedMediaUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val mediaItems = uris.map { fileRepo.uriToMediaItem(it) }
+        val playable = mediaItems.filter { it.kind != MediaKind.IMAGE }
+        if (playable.isNotEmpty()) {
+            playerController.playItem(playable.first(), playable, settings.value.resumePlayback, openOverlay = true)
+            emitMessage("Loaded ${playable.size} media item${if (playable.size == 1) "" else "s"}")
+        } else {
+            val first = mediaItems.first()
+            _imageViewerNode.value = BexFileNode(
+                id = first.uri,
+                name = first.title,
+                pathOrUri = first.uri,
+                isDirectory = false,
+                isSaf = true,
+                sizeBytes = first.sizeBytes,
+                lastModified = System.currentTimeMillis(),
+                mimeType = first.mimeType,
+                extension = first.title.substringAfterLast('.', ""),
+                category = FileCategory.IMAGE,
+            )
+        }
+    }
+
+    fun handleImportedFileUris(uris: List<Uri>, isSecondary: Boolean = false) {
+        if (uris.isEmpty()) return
+        val pane = (if (isSecondary) _secondaryPane else _primaryPane).value
+        val destDir = if (pane.isSaf || pane.rootType == StorageRootType.TRASH) {
+            File(fileRepo.workspaceRoot, "Downloads").absolutePath
+        } else {
+            pane.currentPathOrUri
+        }
+        viewModelScope.launch {
+            fileRepo.importUrisToWorkspace(uris, destDir)
+                .onSuccess { count ->
+                    emitMessage("Imported $count file${if (count == 1) "" else "s"} into workspace")
+                    refreshPane(false)
+                    refreshStorageStats()
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Import failed") }
+        }
+    }
+
+    fun handleMountedTreeUri(uri: Uri, displayName: String) {
+        viewModelScope.launch {
+            mediaRepo.addMountedRoot(uri.toString(), displayName)
+            openMountedRoot(MountedRootEntity(uri.toString(), displayName), isSecondary = false)
+            _activeTab.value = BexTab.FILES
+            emitMessage("Mounted \"$displayName\"")
+        }
+    }
+
+    fun unmountRoot(treeUri: String) {
+        viewModelScope.launch {
+            mediaRepo.removeMountedRoot(treeUri)
+            if (_primaryPane.value.currentPathOrUri == treeUri) {
+                openWorkspaceRoot(false)
+            }
+            emitMessage("Unmounted folder")
+        }
+    }
+
+    fun handleSubtitleUri(uri: Uri) {
+        viewModelScope.launch {
+            val name = fileRepo.queryDisplayName(uri) ?: "subtitles.srt"
+            val dummyNode = BexFileNode(
+                id = uri.toString(),
+                name = name,
+                pathOrUri = uri.toString(),
+                isDirectory = false,
+                isSaf = true,
+                sizeBytes = 0L,
+                lastModified = 0L,
+                mimeType = "text/plain",
+                extension = name.substringAfterLast('.', "srt"),
+                category = FileCategory.CODE,
+            )
+            fileRepo.readTextFile(dummyNode)
+                .onSuccess { text ->
+                    playerController.loadSubtitles(name, text)
+                    emitMessage("Loaded subtitles: $name")
+                }
+                .onFailure { emitMessage("Could not load subtitle file") }
+        }
+    }
+
+    fun playStreamUrl(url: String, title: String = "", saveBookmark: Boolean = true) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            emitMessage("Enter a valid http:// or https:// stream URL")
+            return
+        }
+        val kind = when {
+            cleanUrl.endsWith(".mp3", true) || cleanUrl.endsWith(".flac", true) ||
+                cleanUrl.endsWith(".ogg", true) || cleanUrl.endsWith(".wav", true) ||
+                cleanUrl.endsWith(".m4a", true) -> MediaKind.AUDIO
+            cleanUrl.contains(".m3u8", true) || cleanUrl.contains(".mpd", true) -> MediaKind.STREAM
+            else -> MediaKind.VIDEO
+        }
+        val displayTitle = title.trim().ifEmpty { cleanUrl.substringAfterLast('/').substringBefore('?').ifEmpty { "Network Stream" } }
+        val item = BexMediaItem(
+            uri = cleanUrl,
+            title = displayTitle,
+            subtitle = "Network Stream • ${kind.name}",
+            kind = kind,
+            isRemoteStream = true,
+        )
+        if (saveBookmark) {
+            viewModelScope.launch {
+                mediaRepo.addStreamBookmark(cleanUrl, displayTitle, "Custom Stream", kind)
+            }
+        }
+        playerController.playItem(item, listOf(item), resumeIfAvailable = false, openOverlay = true)
+    }
+
+    fun deleteStreamBookmark(url: String) {
+        viewModelScope.launch { mediaRepo.deleteStreamBookmark(url) }
+    }
+
+    fun removeRecentMedia(uri: String) {
+        viewModelScope.launch { mediaRepo.removeRecent(uri) }
+    }
+
+    // ---- Downloads & Open Source Search ----
+
+    fun setPrefilledDownloadUrl(url: String) {
+        val extracted = Regex("""https?://\S+""").find(url)?.value ?: return
+        _prefilledDownloadUrl.value = extracted
+        _activeTab.value = BexTab.DOWNLOADS
+    }
+
+    fun consumePrefilledDownloadUrl() {
+        _prefilledDownloadUrl.value = null
+    }
+
+    fun startDirectDownload(url: String, title: String = "", kind: MediaKind? = null, sourceLabel: String = "Direct Link") {
+        val clean = url.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            emitMessage("Enter a valid http:// or https:// media URL")
+            return
+        }
+        downloadRepo.enqueueDownload(clean, title, kind, sourceLabel)
+        emitMessage("Added to download queue")
+    }
+
+    fun downloadCurrentStream() {
+        val item = playerState.value.currentItem ?: return
+        if (!item.isRemoteStream || !item.uri.startsWith("http")) {
+            emitMessage("Current item is already stored locally")
+            return
+        }
+        val kind = if (item.kind == MediaKind.AUDIO) MediaKind.AUDIO else MediaKind.VIDEO
+        downloadRepo.enqueueDownload(item.uri, item.title, kind, "From Player")
+        emitMessage("Saving \"${item.title}\" to ${if (kind == MediaKind.AUDIO) "Music" else "Videos"}")
+    }
+
+    fun searchDownloadSources(query: String, kind: DownloadSourceKind) {
+        viewModelScope.launch {
+            _isSearchingSources.value = true
+            _sourceSearchError.value = null
+            downloadRepo.searchInternetArchive(query, kind)
+                .onSuccess { list ->
+                    _sourceSearchResults.value = list
+                    if (list.isEmpty()) _sourceSearchError.value = "No matching items found. Try broader keywords."
+                }
+                .onFailure { err ->
+                    _sourceSearchError.value = err.localizedMessage ?: "Search failed — check your connection"
+                }
+            _isSearchingSources.value = false
+        }
+    }
+
+    fun loadPodcastFeed(feedUrl: String) {
+        viewModelScope.launch {
+            _isSearchingSources.value = true
+            _sourceSearchError.value = null
+            downloadRepo.fetchPodcastFeed(feedUrl)
+                .onSuccess { list -> _sourceSearchResults.value = list }
+                .onFailure { err -> _sourceSearchError.value = err.localizedMessage ?: "Could not load RSS feed" }
+            _isSearchingSources.value = false
+        }
+    }
+
+    fun downloadSourceItem(item: DownloadSourceItem) {
+        if (item.downloadUrl.startsWith("http")) {
+            downloadRepo.enqueueDownload(item.downloadUrl, item.title, item.kind, item.sourceLabel)
+            emitMessage("Downloading \"${item.title}\"")
+            return
+        }
+        val identifier = item.archiveIdentifier ?: return
+        viewModelScope.launch {
+            emitMessage("Resolving download link…")
+            downloadRepo.resolveArchiveItemUrl(identifier, item.kind == MediaKind.VIDEO)
+                .onSuccess { (url, _) ->
+                    downloadRepo.enqueueDownload(url, item.title, item.kind, item.sourceLabel)
+                    emitMessage("Downloading \"${item.title}\"")
+                }
+                .onFailure { err -> emitMessage(err.localizedMessage ?: "Could not resolve file URL") }
+        }
+    }
+
+    fun streamSourceItem(item: DownloadSourceItem) {
+        if (item.downloadUrl.startsWith("http")) {
+            playStreamUrl(item.downloadUrl, item.title, saveBookmark = false)
+            return
+        }
+        val identifier = item.archiveIdentifier ?: return
+        viewModelScope.launch {
+            emitMessage("Opening stream…")
+            downloadRepo.resolveArchiveItemUrl(identifier, item.kind == MediaKind.VIDEO)
+                .onSuccess { (url, _) -> playStreamUrl(url, item.title, saveBookmark = false) }
+                .onFailure { err -> emitMessage(err.localizedMessage ?: "Could not open stream") }
+        }
+    }
+
+    fun playCompletedDownload(entity: DownloadEntity) {
+        val file = File(entity.localPath)
