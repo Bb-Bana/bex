@@ -218,3 +218,223 @@ fun DownloadsScreen(
                                                         DownloadSourceKind.MOVIES -> Icons.Rounded.Movie
                                                         else -> Icons.Rounded.Public
                                                     },
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { onSearchSources(searchQuery, selectedKind) },
+                                    enabled = searchQuery.isNotBlank() && !isSearching,
+                                    modifier = Modifier.fillMaxWidth().testTag("downloads_search_button"),
+                                ) {
+                                    if (isSearching) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Searching sources…")
+                                    } else {
+                                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Search Music & Movies")
+                                    }
+                                }
+                            }
+                            "url" -> {
+                                Text(
+                                    "Paste any direct HTTP/HTTPS link to an MP3, FLAC, M4A, WAV, OGG, MP4, MKV, or WebM file. Bex auto-sorts saved items into Music or Videos.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = directUrl,
+                                    onValueChange = { directUrl = it },
+                                    label = { Text("Direct media URL (https://…)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("direct_download_url_input"),
+                                )
+                                OutlinedTextField(
+                                    value = directTitle,
+                                    onValueChange = { directTitle = it },
+                                    label = { Text("Save title (optional)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            onStartDirectDownload(directUrl, directTitle, MediaKind.AUDIO)
+                                            directUrl = ""
+                                            directTitle = ""
+                                        },
+                                        enabled = directUrl.isNotBlank(),
+                                        modifier = Modifier.weight(1f).testTag("download_as_music_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Music")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onStartDirectDownload(directUrl, directTitle, MediaKind.VIDEO)
+                                            directUrl = ""
+                                            directTitle = ""
+                                        },
+                                        enabled = directUrl.isNotBlank(),
+                                        modifier = Modifier.weight(1f).testTag("download_as_movie_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Movie")
+                                    }
+                                }
+                            }
+                            "rss" -> {
+                                Text(
+                                    "Enter any public Podcast or audio/video RSS feed URL to browse episodes and download them for offline listening.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = rssUrl,
+                                    onValueChange = { rssUrl = it },
+                                    label = { Text("RSS Feed URL (https://…/feed.xml)") },
+                                    singleLine = true,
+                                    leadingIcon = { Icon(Icons.Rounded.Podcasts, contentDescription = null) },
+                                    modifier = Modifier.fillMaxWidth().testTag("rss_feed_input"),
+                                )
+                                Button(
+                                    onClick = { onLoadPodcastFeed(rssUrl) },
+                                    enabled = rssUrl.isNotBlank() && !isSearching,
+                                    modifier = Modifier.fillMaxWidth().testTag("rss_fetch_button"),
+                                ) {
+                                    if (isSearching) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Loading episodes…")
+                                    } else {
+                                        Icon(Icons.Rounded.RssFeed, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Load Feed Episodes")
+                                    }
+                                }
+                            }
+                        }
+                        if (!searchError.isNullOrBlank()) {
+                            Text(searchError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        Text(
+                            "Tip: You can also share any direct media link from your browser straight to Bex. Only download media you have permission or a license to save.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Live Search / RSS Results
+            if (searchResults.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Results (${searchResults.size})")
+                }
+                items(searchResults, key = { it.id }) { source ->
+                    SourceResultCard(
+                        item = source,
+                        onDownload = { onDownloadSourceItem(source) },
+                        onStream = { onStreamSourceItem(source) },
+                    )
+                }
+            }
+
+            // Curated Open Downloads (always immediately ready)
+            item {
+                SectionHeader(title = "Ready Open Movies & Audio")
+            }
+            items(BexDownloadRepository.featuredOpenDownloads, key = { it.id }) { openItem ->
+                SourceResultCard(
+                    item = openItem,
+                    onDownload = { onDownloadSourceItem(openItem) },
+                    onStream = { onStreamSourceItem(openItem) },
+                )
+            }
+        }
+
+        // Download Queue Section
+        if (showQueueOnly || downloads.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Download Queue (${downloads.size})",
+                    actionLabel = if (downloads.any { it.status == "COMPLETED" || it.status == "FAILED" || it.status == "CANCELLED" }) "Clear done" else null,
+                    onAction = onClearFinished,
+                )
+            }
+            if (downloads.isEmpty()) {
+                item {
+                    Text(
+                        "Your downloads will appear here with live progress, speed, and instant offline playback.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(downloads, key = { it.id }) { dl ->
+                    DownloadQueueRow(
+                        entity = dl,
+                        onPlay = { onPlayCompletedDownload(dl) },
+                        onRetry = { onRetryDownload(dl) },
+                        onCancel = { onCancelDownload(dl.id) },
+                        onDelete = { onDeleteDownload(dl, dl.status == "COMPLETED") },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceResultCard(
+    item: DownloadSourceItem,
+    onDownload: () -> Unit,
+    onStream: () -> Unit,
+) {
+    val isAudio = item.kind == MediaKind.AUDIO
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            if (isAudio) listOf(MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f))
+                            else listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isAudio) Icons.Rounded.AudioFile else Icons.Rounded.VideoFile,
+                    contentDescription = null,
+                    tint = if (isAudio) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
