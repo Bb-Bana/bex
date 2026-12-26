@@ -438,3 +438,223 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess {
                     emitMessage("Created folder \"$name\"")
                     refreshPane(isSecondary)
+                    refreshStorageStats()
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Failed to create folder") }
+        }
+    }
+
+    fun createTextFile(name: String, content: String = "", isSecondary: Boolean = false) {
+        val state = (if (isSecondary) _secondaryPane else _primaryPane).value
+        viewModelScope.launch {
+            fileRepo.createTextFile(state.currentPathOrUri, state.isSaf, name, content)
+                .onSuccess { node ->
+                    emitMessage("Created \"${node.name}\"")
+                    refreshPane(isSecondary)
+                    refreshStorageStats()
+                    openTextEditor(node)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Failed to create file") }
+        }
+    }
+
+    fun openTextEditor(node: BexFileNode) {
+        viewModelScope.launch {
+            fileRepo.readTextFile(node)
+                .onSuccess { text ->
+                    _editorState.value = TextEditorState(node = node, content = text, originalContent = text)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Unable to read file") }
+        }
+    }
+
+    fun updateEditorContent(text: String) {
+        _editorState.update { it?.copy(content = text) }
+    }
+
+    fun saveEditorContent() {
+        val current = _editorState.value ?: return
+        viewModelScope.launch {
+            _editorState.update { it?.copy(isSaving = true) }
+            fileRepo.writeTextFile(current.node, current.content)
+                .onSuccess {
+                    _editorState.update { it?.copy(originalContent = current.content, isSaving = false) }
+                    emitMessage("Saved ${current.node.name}")
+                    refreshPane(false)
+                    refreshStorageStats()
+                }
+                .onFailure {
+                    _editorState.update { it?.copy(isSaving = false) }
+                    emitMessage(it.localizedMessage ?: "Save failed")
+                }
+        }
+    }
+
+    fun closeTextEditor() {
+        _editorState.value = null
+    }
+
+    fun closeImageViewer() {
+        _imageViewerNode.value = null
+    }
+
+    fun renameNode(node: BexFileNode, newName: String, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            fileRepo.rename(node, newName)
+                .onSuccess {
+                    emitMessage("Renamed to \"$newName\"")
+                    refreshPane(isSecondary)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Rename failed") }
+        }
+    }
+
+    fun deleteNodes(nodes: List<BexFileNode>, permanent: Boolean = false, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            var count = 0
+            nodes.forEach { node ->
+                val result = if (permanent || node.isTrashed) {
+                    fileRepo.deletePermanently(node)
+                } else {
+                    fileRepo.moveToTrash(node)
+                }
+                if (result.isSuccess) count++
+            }
+            clearSelection(isSecondary)
+            refreshPane(false)
+            if (_dualPaneEnabled.value) refreshPane(true)
+            refreshStorageStats()
+            val verb = if (permanent || nodes.any { it.isTrashed || it.isSaf }) "Deleted" else "Moved to Recycle Bin"
+            emitMessage("$verb: $count item${if (count == 1) "" else "s"}")
+        }
+    }
+
+    fun restoreNode(node: BexFileNode, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            fileRepo.restoreFromTrash(node)
+                .onSuccess {
+                    emitMessage("Restored \"${node.name}\" to Downloads")
+                    refreshPane(isSecondary)
+                    refreshStorageStats()
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Restore failed") }
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            fileRepo.emptyTrash()
+                .onSuccess { count ->
+                    emitMessage("Cleared $count item${if (count == 1) "" else "s"} from Recycle Bin")
+                    refreshPane(false)
+                    refreshStorageStats()
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Failed to empty Recycle Bin") }
+        }
+    }
+
+    fun copyToClipboard(nodes: List<BexFileNode>, isMove: Boolean, isSecondary: Boolean = false) {
+        _clipboard.value = ClipboardItem(nodes = nodes, isMove = isMove)
+        clearSelection(isSecondary)
+        emitMessage("${if (isMove) "Ready to move" else "Copied"} ${nodes.size} item${if (nodes.size == 1) "" else "s"}")
+    }
+
+    fun clearClipboard() {
+        _clipboard.value = null
+    }
+
+    fun pasteClipboard(isSecondary: Boolean = false) {
+        val clip = _clipboard.value ?: return
+        val destPane = (if (isSecondary) _secondaryPane else _primaryPane).value
+        if (destPane.isSaf || destPane.rootType == StorageRootType.TRASH) {
+            emitMessage("Switch to a Workspace folder to paste items")
+            return
+        }
+        viewModelScope.launch {
+            fileRepo.copyOrMoveToWorkspace(clip.nodes, destPane.currentPathOrUri, clip.isMove)
+                .onSuccess { count ->
+                    _clipboard.value = null
+                    refreshPane(false)
+                    refreshPane(true)
+                    refreshStorageStats()
+                    emitMessage("${if (clip.isMove) "Moved" else "Copied"} $count item${if (count == 1) "" else "s"}")
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Paste failed") }
+        }
+    }
+
+    fun compressNodes(nodes: List<BexFileNode>, zipName: String, isSecondary: Boolean = false) {
+        val pane = (if (isSecondary) _secondaryPane else _primaryPane).value
+        val targetDir = if (pane.isSaf || pane.rootType == StorageRootType.TRASH) {
+            File(fileRepo.workspaceRoot, "Archives").absolutePath
+        } else {
+            pane.currentPathOrUri
+        }
+        viewModelScope.launch {
+            fileRepo.compressToZip(nodes, targetDir, zipName)
+                .onSuccess { file ->
+                    clearSelection(isSecondary)
+                    refreshPane(false)
+                    refreshStorageStats()
+                    emitMessage("Created archive ${file.name}")
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Compression failed") }
+        }
+    }
+
+    fun openZipInspector(node: BexFileNode) {
+        viewModelScope.launch {
+            fileRepo.inspectZip(node)
+                .onSuccess { entries -> _zipPreview.value = node to entries }
+                .onFailure { emitMessage(it.localizedMessage ?: "Could not open ZIP archive") }
+        }
+    }
+
+    fun closeZipInspector() {
+        _zipPreview.value = null
+    }
+
+    fun extractZip(node: BexFileNode, isSecondary: Boolean = false) {
+        val pane = (if (isSecondary) _secondaryPane else _primaryPane).value
+        val targetDir = if (pane.isSaf || pane.rootType == StorageRootType.TRASH) {
+            fileRepo.workspaceRoot
+        } else {
+            File(pane.currentPathOrUri)
+        }
+        viewModelScope.launch {
+            fileRepo.extractZip(node, targetDir)
+                .onSuccess { dir ->
+                    _zipPreview.value = null
+                    refreshPane(isSecondary)
+                    refreshStorageStats()
+                    emitMessage("Extracted to \"${dir.name}\"")
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Extraction failed") }
+        }
+    }
+
+    fun inspectNode(node: BexFileNode) {
+        _inspectorInfo.value = FileInspectorInfo(node = node, isComputingHashes = !node.isDirectory)
+        viewModelScope.launch {
+            val info = fileRepo.inspectFile(node)
+            _inspectorInfo.value = info
+        }
+    }
+
+    fun closeInspector() {
+        _inspectorInfo.value = null
+    }
+
+    fun shareNodes(nodes: List<BexFileNode>) {
+        val filesOnly = nodes.filter { !it.isDirectory }
+        if (filesOnly.isEmpty()) {
+            emitMessage("Select at least one file to share")
+            return
+        }
+        runCatching {
+            val intent = fileRepo.createShareIntent(filesOnly) ?: return
+            _pendingShareIntent.tryEmit(Intent.createChooser(intent, "Share via"))
+        }.onFailure {
+            emitMessage("Unable to share selected file(s)")
+        }
+    }
