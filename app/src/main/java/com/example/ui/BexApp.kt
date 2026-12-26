@@ -218,3 +218,223 @@ fun BexApp(viewModel: BexViewModel) {
                                 playerState = playerState,
                                 onTogglePlay = { viewModel.playerController.togglePlayPause() },
                                 onNext = { viewModel.playerController.next() },
+                                onExpand = { viewModel.playerController.setOverlayVisible(true) },
+                            )
+                        }
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        ) {
+                            BexTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tabIcon(tab, selected),
+                                            contentDescription = tab.label,
+                                        )
+                                    },
+                                    label = { Text(tab.label) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
+                                    modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (isWideScreen && !playerState.isInPipMode && !playerState.isFullscreenOverlayVisible) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxHeight(),
+                    ) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        BexTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                icon = { Icon(tabIcon(tab, selected), contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (activeTab) {
+                        BexTab.HOME -> StudioHomeScreen(
+                            storageStats = storageStats,
+                            recentMedia = recentMedia,
+                            favorites = favorites,
+                            mountedRoots = mountedRoots,
+                            onPickGallery = {
+                                galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            },
+                            onOpenMediaFile = { openMediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) },
+                            onMountFolder = { mountFolderLauncher.launch(null) },
+                            onOpenStreamDialog = { showStreamDialog = true },
+                            onPlayMedia = { item, queue ->
+                                viewModel.playerController.playItem(item, queue, settings.resumePlayback, openOverlay = true)
+                            },
+                            onRemoveRecent = { uri -> viewModel.removeRecentMedia(uri) },
+                            onOpenFilesTab = { viewModel.selectTab(BexTab.FILES) },
+                            onOpenMountedRoot = { root ->
+                                viewModel.openMountedRoot(root, false)
+                                viewModel.selectTab(BexTab.FILES)
+                            },
+                            onOpenToolsTab = { viewModel.selectTab(BexTab.TOOLS) },
+                        )
+
+                        BexTab.PLAYER -> PlayerScreen(
+                            exoPlayer = viewModel.playerController.exoPlayer,
+                            playerState = playerState,
+                            eqState = eqState,
+                            isFavorite = favorites.any { it.uri == playerState.currentItem?.uri },
+                            gestureControlsEnabled = settings.gestureControls,
+                            subtitleFontSizeSp = settings.subtitleFontSizeSp,
+                            bookmarks = bookmarks,
+                            playlists = playlists,
+                            isOverlayMode = false,
+                            onCollapse = { viewModel.selectTab(BexTab.HOME) },
+                            onTogglePlay = { viewModel.playerController.togglePlayPause() },
+                            onSeekTo = { viewModel.playerController.seekTo(it) },
+                            onSeekBy = { viewModel.playerController.seekBy(it) },
+                            onNext = { viewModel.playerController.next() },
+                            onPrevious = { viewModel.playerController.previous() },
+                            onSetSpeed = { viewModel.playerController.setSpeed(it) },
+                            onCycleRepeat = { viewModel.playerController.cycleRepeatMode() },
+                            onToggleShuffle = { viewModel.playerController.toggleShuffle() },
+                            onCycleAspect = { viewModel.playerController.cycleAspectMode() },
+                            onToggleLock = { viewModel.playerController.toggleControlsLock() },
+                            onToggleAudioOnly = { viewModel.playerController.toggleAudioOnlyMode() },
+                            onSetAbLoop = { viewModel.playerController.setAbLoopPoint() },
+                            onSetSleepTimer = { viewModel.playerController.setSleepTimer(it) },
+                            onPickSubtitle = { subtitlePicker.launch(arrayOf("*/*")) },
+                            onToggleSubtitles = { viewModel.playerController.toggleSubtitles() },
+                            onAdjustSubtitleOffset = { viewModel.playerController.adjustSubtitleOffset(it) },
+                            onResetSubtitleOffset = { viewModel.playerController.resetSubtitleOffset() },
+                            onEnterPip = enterPip,
+                            onDownloadCurrent = { viewModel.downloadCurrentStream() },
+                            onToggleFavorite = { playerState.currentItem?.let { viewModel.toggleFavoriteMedia(it) } },
+                            onPlayQueueIndex = { viewModel.playerController.playQueueIndex(it) },
+                            onRemoveQueueIndex = { viewModel.playerController.removeFromQueue(it) },
+                            onAddBookmark = { viewModel.addBookmarkAtCurrentPosition(it) },
+                            onDeleteBookmark = { viewModel.deleteBookmark(it) },
+                            onAddToPlaylist = { viewModel.addCurrentToPlaylist(it) },
+                            onCreatePlaylist = { viewModel.createPlaylist(it) },
+                            onSetEqEnabled = { viewModel.playerController.setEqEnabled(it) },
+                            onSetEqBand = { idx, level -> viewModel.playerController.setEqBand(idx, level) },
+                            onApplyEqPreset = { viewModel.playerController.applyEqPreset(it) },
+                            onSetBassBoost = { viewModel.playerController.setBassBoost(it) },
+                            onSetVirtualizer = { viewModel.playerController.setVirtualizer(it) },
+                            onPickGallery = {
+                                galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            },
+                            onOpenMediaFile = { openMediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) },
+                            onOpenStreamDialog = { showStreamDialog = true },
+                            onOpenDownloadsTab = { viewModel.selectTab(BexTab.DOWNLOADS) },
+                            onDismissError = { viewModel.playerController.dismissError() },
+                        )
+
+                        BexTab.DOWNLOADS -> DownloadsScreen(
+                            downloads = downloads,
+                            searchResults = sourceSearchResults,
+                            isSearching = isSearchingSources,
+                            searchError = sourceSearchError,
+                            prefilledUrl = prefilledDownloadUrl,
+                            onConsumePrefilledUrl = { viewModel.consumePrefilledDownloadUrl() },
+                            onStartDirectDownload = { url, title, kind -> viewModel.startDirectDownload(url, title, kind) },
+                            onSearchSources = { q, kind -> viewModel.searchDownloadSources(q, kind) },
+                            onLoadPodcastFeed = { url -> viewModel.loadPodcastFeed(url) },
+                            onDownloadSourceItem = { viewModel.downloadSourceItem(it) },
+                            onStreamSourceItem = { viewModel.streamSourceItem(it) },
+                            onPlayCompletedDownload = { viewModel.playCompletedDownload(it) },
+                            onRetryDownload = { viewModel.retryDownload(it) },
+                            onCancelDownload = { viewModel.cancelDownload(it) },
+                            onDeleteDownload = { entity, delFile -> viewModel.deleteDownload(entity, delFile) },
+                            onClearFinished = { viewModel.clearFinishedDownloads() },
+                            onOpenDownloadsFolder = { viewModel.openDownloadsFolder() },
+                        )
+
+                        BexTab.FILES -> FilesScreen(
+                            primaryPane = primaryPane,
+                            secondaryPane = secondaryPane,
+                            dualPaneEnabled = dualPaneEnabled,
+                            isWideScreen = isWideScreen,
+                            gridView = settings.gridView,
+                            clipboard = clipboard,
+                            mountedRoots = mountedRoots,
+                            favorites = favorites,
+                            onToggleDualPane = { viewModel.toggleDualPane() },
+                            onToggleGridView = { viewModel.setGridView(!settings.gridView) },
+                            onOpenWorkspaceRoot = { viewModel.openWorkspaceRoot(it) },
+                            onOpenTrashRoot = { viewModel.openTrashRoot(it) },
+                            onOpenMountedRoot = { root, sec -> viewModel.openMountedRoot(root, sec) },
+                            onMountFolder = { mountFolderLauncher.launch(null) },
+                            onUnmountRoot = { viewModel.unmountRoot(it) },
+                            onNavigateBreadcrumb = { seg, sec -> viewModel.navigateToBreadcrumb(seg, sec) },
+                            onNavigateUp = { viewModel.navigateUp(it) },
+                            onRefresh = { viewModel.refreshPane(it) },
+                            onSearchChange = { q, sec -> viewModel.setSearchQuery(q, sec) },
+                            onCategoryChange = { cat, sec -> viewModel.setCategoryFilter(cat, sec) },
+                            onSortChange = { sort, sec -> viewModel.setSortOption(sort, sec) },
+                            onTapNode = { node, sec -> viewModel.handleNodeTap(node, sec) },
+                            onLongPressNode = { node, sec -> viewModel.toggleSelection(node.id, sec) },
+                            onSelectAll = { viewModel.selectAll(it) },
+                            onClearSelection = { viewModel.clearSelection(it) },
+                            onCreateFolder = { name, sec -> viewModel.createFolder(name, sec) },
+                            onCreateFile = { name, sec -> viewModel.createTextFile(name, "", sec) },
+                            onImportFiles = { sec ->
+                                importTargetSecondary = sec
+                                importFilesLauncher.launch(arrayOf("*/*"))
+                            },
+                            onRenameNode = { node, name, sec -> viewModel.renameNode(node, name, sec) },
+                            onDeleteNodes = { list, perm, sec -> viewModel.deleteNodes(list, perm, sec) },
+                            onRestoreNode = { node, sec -> viewModel.restoreNode(node, sec) },
+                            onEmptyTrash = { viewModel.emptyTrash() },
+                            onCopyToClipboard = { list, move, sec -> viewModel.copyToClipboard(list, move, sec) },
+                            onPasteClipboard = { viewModel.pasteClipboard(it) },
+                            onClearClipboard = { viewModel.clearClipboard() },
+                            onCompressNodes = { list, zipName, sec -> viewModel.compressNodes(list, zipName, sec) },
+                            onExtractZip = { node, sec -> viewModel.extractZip(node, sec) },
+                            onInspectNode = { viewModel.inspectNode(it) },
+                            onEditTextNode = { viewModel.openTextEditor(it) },
+                            onShareNodes = { viewModel.shareNodes(it) },
+                            onToggleFavoriteFile = { viewModel.toggleFavoriteFile(it) },
+                        )
+
+                        BexTab.TOOLS -> ToolsScreen(
+                            storageStats = storageStats,
+                            duplicates = duplicates,
+                            isScanningDuplicates = isScanningDuplicates,
+                            streamBookmarks = streamBookmarks,
+                            playlists = playlists,
+                            playlistEntries = playlistEntries,
+                            bookmarks = bookmarks,
+                            settings = settings,
+                            onRefreshStorage = { viewModel.refreshStorageStats() },
+                            onScanDuplicates = { viewModel.scanDuplicates() },
+                            onDeleteDuplicateKeepFirst = { viewModel.deleteDuplicateKeepFirst(it) },
+                            onInspectFile = { viewModel.inspectNode(it) },
+                            onOpenStreamDialog = { showStreamDialog = true },
+                            onPlayStreamBookmark = { s ->
+                                viewModel.playStreamUrl(s.url, s.title, saveBookmark = false)
+                            },
+                            onDeleteStreamBookmark = { viewModel.deleteStreamBookmark(it) },
+                            onCreatePlaylist = { viewModel.createPlaylist(it) },
