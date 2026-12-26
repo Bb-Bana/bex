@@ -290,7 +290,7 @@ fun ToolsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "\${group.files.size} copies • \${formatBytes(group.wastedBytes)} recoverable",
+                                        "${group.files.size} copies • ${formatBytes(group.wastedBytes)} recoverable",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -299,7 +299,7 @@ fun ToolsScreen(
                                     }
                                 }
                                 group.files.forEach { f ->
-                                    Text("• \${f.name} (\${formatBytes(f.sizeBytes)})", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("• ${f.name} (${formatBytes(f.sizeBytes)})", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -312,7 +312,7 @@ fun ToolsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
-                    title = "Saved Streams (\${streamBookmarks.size})",
+                    title = "Saved Streams (${streamBookmarks.size})",
                     actionLabel = "Add URL",
                     onAction = onOpenStreamDialog,
                 )
@@ -356,7 +356,7 @@ fun ToolsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
-                    title = "Playlists (\${playlists.size})",
+                    title = "Playlists (${playlists.size})",
                     actionLabel = "New +",
                     onAction = { showCreatePlaylistDialog = true },
                 )
@@ -385,7 +385,7 @@ fun ToolsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(pl.name, style = MaterialTheme.typography.titleSmall)
-                                    Text("\${entries.size} track\${if (entries.size == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${entries.size} track${if (entries.size == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (entries.isNotEmpty()) {
                                     IconButton(onClick = { onPlayPlaylist(entries) }) {
@@ -406,7 +406,7 @@ fun ToolsScreen(
         if (bookmarks.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(title = "Saved Moments (\${bookmarks.size})")
+                    SectionHeader(title = "Saved Moments (${bookmarks.size})")
                     bookmarks.take(8).forEach { bm ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -424,7 +424,7 @@ fun ToolsScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(bm.note, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("\${bm.mediaTitle} • \${formatDuration(bm.positionMs)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    Text("${bm.mediaTitle} • ${formatDuration(bm.positionMs)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                                 IconButton(onClick = { onDeleteBookmark(bm.id) }) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete bookmark", modifier = Modifier.size(18.dp))
@@ -483,7 +483,7 @@ fun ToolsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text("Subtitle Text Size", style = MaterialTheme.typography.titleSmall)
-                            Text("\${settings.subtitleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("${settings.subtitleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
                             value = settings.subtitleFontSizeSp,
