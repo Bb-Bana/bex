@@ -1,0 +1,6 @@
+{
+  "name": "Bex",
+  "description": "High-precision media player and full-featured file manager with background playback, EQ, subtitles, archives, checksums, duplicate finder, and storage analyzer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
