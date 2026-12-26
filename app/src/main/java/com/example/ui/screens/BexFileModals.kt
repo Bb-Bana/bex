@@ -217,4 +217,223 @@ fun ImageViewerDialog(
             )
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth()                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose, modifier = Modifier.testTag("image_viewer_close_button")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close viewer")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = node.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "\${formatBytes(node.sizeBytes)} • Pinch to zoom (\${String.format("%.1fx", scale)})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onInspect) {
+                    Text("Details")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ZipInspectorDialog(
+    node: BexFileNode,
+    entries: List<ZipEntryInfo>,
+    onExtract: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val totalUncompressed = remember(entries) { entries.sumOf { it.sizeBytes } }
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp)),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Archive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(node.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "\${entries.size} entries • \${formatBytes(totalUncompressed)} uncompressed",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(entries) { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Archive,
+                                contentDescription = null,
+                                tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                entry.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!entry.isDirectory) {
+                                Text(
+                                    formatBytes(entry.sizeBytes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    OutlinedButton(onClick = onClose) { Text("Close") }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = onExtract,
+                        modifier = Modifier.testTag("zip_extract_button"),
+                    ) {
+                        Icon(Icons.Rounded.Unarchive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Extract Here")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FileInspectorDialog(
+    info: FileInspectorInfo,
+    onCopyHash: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp)),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("File Inspector", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close inspector")
+                    }
+                }
+
+                InspectorRow("Name", info.node.name)
+                InspectorRow("Type", info.node.mimeType)
+                InspectorRow("Size", if (info.node.isDirectory) "Directory (\${info.node.childCount} items)" else "\${formatBytes(info.node.sizeBytes)} (\${info.node.sizeBytes} bytes)")
+                InspectorRow("Modified", formatShortDate(info.node.lastModified))
+                InspectorRow("Location", if (info.node.isSaf) "Mounted SAF Folder" else info.node.pathOrUri)
+
+                if (info.width != null && info.height != null) {
+                    InspectorRow("Resolution", "\${info.width} × \${info.height} px")
+                }
+                if (info.durationMs != null && info.durationMs > 0L) {
+                    InspectorRow("Duration", formatDuration(info.durationMs))
+                }
+                if (info.bitrateKbps != null && info.bitrateKbps > 0) {
+                    InspectorRow("Bitrate", "\${info.bitrateKbps} kbps")
+                }
+                if (!info.frameRate.isNullOrBlank()) {
+                    InspectorRow("Frame rate", "\${info.frameRate} fps")
+                }
+                if (!info.artist.isNullOrBlank()) {
+                    InspectorRow("Artist", info.artist)
+                }
+                if (!info.album.isNullOrBlank()) {
+                    InspectorRow("Album", info.album)
+                }
+
+                if (!info.node.isDirectory) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("Checksums", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    if (info.isComputingHashes) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Computing MD5 / SHA-1 / SHA-256…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        HashRow("MD5", info.md5) {
+                            clipboard.setText(AnnotatedString(info.md5))
+                            onCopyHash("Copied MD5")
+                        }
+                        HashRow("SHA-1", info.sha1) {
+                            clipboard.setText(AnnotatedString(info.sha1))
+                            onCopyHash("Copied SHA-1")
+                        }
+                        HashRow("SHA-256", info.sha256) {
+                            clipboard.setText(AnnotatedString(info.sha256))
+                            onCopyHash("Copied SHA-256")
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+                    Text("Done")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InspectorRow(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun HashRow(label: String, value: String, onCopy: () -> Unit) {
