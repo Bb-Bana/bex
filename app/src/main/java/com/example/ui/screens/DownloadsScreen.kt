@@ -438,3 +438,145 @@ private fun SourceResultCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    buildString {
+                        append(item.creator)
+                        if (item.formatBadge.isNotBlank()) append(" • ${item.formatBadge}")
+                        if (item.durationText.isNotBlank()) append(" • ${item.durationText}")
+                        if (item.sizeBytes > 0L) append(" • ${formatBytes(item.sizeBytes)}")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onStream) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "Stream ${item.title}", tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDownload),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Download,
+                        contentDescription = "Download ${item.title}",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadQueueRow(
+    entity: DownloadEntity,
+    onPlay: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val isDownloading = entity.status == "DOWNLOADING" || entity.status == "QUEUED"
+    val isCompleted = entity.status == "COMPLETED"
+    val isFailed = entity.status == "FAILED" || entity.status == "CANCELLED"
+    val progress = if (entity.totalBytes > 0L) {
+        (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clickable(enabled = isCompleted, onClick = onPlay),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = when {
+                        isCompleted -> Icons.Rounded.CheckCircle
+                        isFailed -> Icons.Rounded.ErrorOutline
+                        entity.kind == "AUDIO" -> Icons.Rounded.AudioFile
+                        else -> Icons.Rounded.VideoFile
+                    },
+                    contentDescription = entity.status,
+                    tint = when {
+                        isCompleted -> MaterialTheme.colorScheme.tertiary
+                        isFailed -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.secondary
+                    },
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(entity.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            isCompleted -> "Saved to ${if (entity.kind == "AUDIO") "Music" else "Videos"} • ${formatBytes(entity.downloadedBytes)}"
+                            isFailed -> entity.errorMessage ?: entity.status
+                            entity.totalBytes > 0L -> "${(progress * 100).toInt()}% • ${formatBytes(entity.downloadedBytes)} / ${formatBytes(entity.totalBytes)}" +
+                                if (entity.speedBytesPerSec > 0L) " • ${formatBytes(entity.speedBytesPerSec)}/s" else ""
+                            else -> "Downloading • ${formatBytes(entity.downloadedBytes)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when {
+                    isCompleted -> {
+                        IconButton(onClick = onPlay) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play offline", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete download", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    isDownloading -> {
+                        IconButton(onClick = onCancel) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Cancel download", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    isFailed -> {
+                        IconButton(onClick = onRetry) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Retry download", tint = MaterialTheme.colorScheme.secondary)
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+            if (isDownloading) {
+                if (entity.totalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+            }
+        }
+    }
+}
