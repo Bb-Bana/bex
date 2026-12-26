@@ -1202,7 +1202,7 @@ private fun PrecisionScrubberBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueBottomSheet(
     queue: List<BexMediaItem>,
@@ -1256,7 +1256,7 @@ private fun QueueBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeedBottomSheet(
     currentSpeed: Float,
@@ -1285,7 +1285,7 @@ private fun SpeedBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SleepTimerBottomSheet(
     remainingSeconds: Int?,
@@ -1324,7 +1324,7 @@ private fun SleepTimerBottomSheet(
         }
     }
 }
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubtitleSyncBottomSheet(
     offsetMs: Long,
@@ -1367,7 +1367,7 @@ private fun SubtitleSyncBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaylistBottomSheet(
     playlists: List<PlaylistEntity>,
@@ -1427,7 +1427,7 @@ private fun PlaylistBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EqualizerBottomSheet(
     state: EqualizerState,
