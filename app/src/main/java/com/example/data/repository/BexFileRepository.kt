@@ -616,3 +616,193 @@ class BexFileRepository(private val context: Context) {
         val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Media Item"
         val mime = context.contentResolver.getType(uri) ?: guessMimeType(name)
         val size = queryFileSize(uri)
+        val kind = when {
+            mime.startsWith("audio/") -> MediaKind.AUDIO
+            mime.startsWith("image/") -> MediaKind.IMAGE
+            else -> MediaKind.VIDEO
+        }
+        return BexMediaItem(
+            uri = uri.toString(),
+            title = name,
+            subtitle = mime.substringBefore('/').uppercase(Locale.ROOT) + " • Device File",
+            kind = kind,
+            mimeType = mime,
+            sizeBytes = size,
+            isRemoteStream = false,
+        )
+    }
+
+    fun queryDisplayName(uri: Uri): String? {
+        return runCatching {
+            if (uri.scheme == "content") {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            } else {
+                uri.lastPathSegment
+            }
+        }.getOrNull()
+    }
+
+    private fun queryFileSize(uri: Uri): Long {
+        return runCatching {
+            if (uri.scheme == "content") {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getLong(0) else 0L
+                } ?: 0L
+            } else {
+                0L
+            }
+        }.getOrDefault(0L)
+    }
+
+    private fun openInputStream(node: BexFileNode): InputStream? {
+        return runCatching {
+            if (node.isSaf) context.contentResolver.openInputStream(Uri.parse(node.pathOrUri))
+            else FileInputStream(File(node.pathOrUri))
+        }.getOrNull()
+    }
+
+    private fun computeDigest(node: BexFileNode, algorithm: String): String {
+        return runCatching {
+            val md = MessageDigest.getInstance(algorithm)
+            val buffer = ByteArray(16 * 1024)
+            openInputStream(node)?.use { input ->
+                var read = input.read(buffer)
+                while (read != -1) {
+                    md.update(buffer, 0, read)
+                    read = input.read(buffer)
+                }
+            } ?: return "Unavailable"
+            md.digest().joinToString("") { "%02x".format(it) }
+        }.getOrElse { "Unavailable" }
+    }
+
+    private fun File.toNode(isTrashed: Boolean = false): BexFileNode {
+        val displayName = if (isTrashed) name.substringAfter("__", name) else name
+        val ext = if (isDirectory) "" else displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mime = if (isDirectory) "resource/folder" else guessMimeType(displayName)
+        return BexFileNode(
+            id = absolutePath,
+            name = displayName,
+            pathOrUri = absolutePath,
+            isDirectory = isDirectory,
+            isSaf = false,
+            sizeBytes = if (isDirectory) 0L else length(),
+            lastModified = lastModified(),
+            mimeType = mime,
+            extension = ext,
+            category = categorize(isDirectory, ext, mime),
+            childCount = if (isDirectory) list()?.size ?: 0 else 0,
+            isHidden = displayName.startsWith("."),
+            isTrashed = isTrashed,
+            canWrite = canWrite(),
+        )
+    }
+
+    private fun DocumentFile.toNode(): BexFileNode {
+        val displayName = name ?: "Unnamed"
+        val ext = if (isDirectory) "" else displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mime = if (isDirectory) "resource/folder" else (type ?: guessMimeType(displayName))
+        return BexFileNode(
+            id = uri.toString(),
+            name = displayName,
+            pathOrUri = uri.toString(),
+            isDirectory = isDirectory,
+            isSaf = true,
+            sizeBytes = if (isDirectory) 0L else length(),
+            lastModified = lastModified(),
+            mimeType = mime,
+            extension = ext,
+            category = categorize(isDirectory, ext, mime),
+            childCount = 0,
+            isHidden = displayName.startsWith("."),
+            isTrashed = false,
+            canWrite = canWrite(),
+        )
+    }
+
+    private fun List<BexFileNode>.sortNodes(sort: SortOption): List<BexFileNode> {
+        val comparator = when (sort) {
+            SortOption.NAME_ASC -> compareBy<BexFileNode> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            SortOption.NAME_DESC -> compareBy<BexFileNode> { !it.isDirectory }.thenByDescending { it.name.lowercase(Locale.ROOT) }
+            SortOption.DATE_DESC -> compareBy<BexFileNode> { !it.isDirectory }.thenByDescending { it.lastModified }
+            SortOption.DATE_ASC -> compareBy<BexFileNode> { !it.isDirectory }.thenBy { it.lastModified }
+            SortOption.SIZE_DESC -> compareBy<BexFileNode> { !it.isDirectory }.thenByDescending { it.sizeBytes }
+            SortOption.SIZE_ASC -> compareBy<BexFileNode> { !it.isDirectory }.thenBy { it.sizeBytes }
+            SortOption.TYPE_ASC -> compareBy<BexFileNode> { !it.isDirectory }.thenBy { it.category.name }.thenBy { it.extension }
+        }
+        return sortedWith(comparator)
+    }
+
+    private fun sanitizeName(raw: String): String {
+        return raw.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    }
+
+    private fun uniqueFile(dir: File, desiredName: String): File {
+        var candidate = File(dir, desiredName)
+        if (!candidate.exists()) return candidate
+        val dotIndex = desiredName.lastIndexOf('.')
+        val base = if (dotIndex > 0) desiredName.substring(0, dotIndex) else desiredName
+        val ext = if (dotIndex > 0) desiredName.substring(dotIndex) else ""
+        var counter = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "${base}_(${counter})${ext}")
+            counter++
+        }
+        return candidate
+    }
+
+    private fun InputStream.readNBytesCompat(maxBytes: Int): ByteArray {
+        val buffer = ByteArray(8192)
+        var total = 0
+        val out = java.io.ByteArrayOutputStream()
+        while (total < maxBytes) {
+            val read = read(buffer, 0, minOf(buffer.size, maxBytes - total))
+            if (read <= 0) break
+            out.write(buffer, 0, read)
+            total += read
+        }
+        return out.toByteArray()
+    }
+
+    companion object {
+        fun guessMimeType(name: String): String {
+            val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: when (ext) {
+                "mkv" -> "video/x-matroska"
+                "flv" -> "video/x-flv"
+                "flac" -> "audio/flac"
+                "opus" -> "audio/opus"
+                "srt" -> "application/x-subrip"
+                "vtt" -> "text/vtt"
+                "md", "markdown" -> "text/markdown"
+                "json" -> "application/json"
+                "kt", "java", "py", "js", "ts", "xml", "yml", "yaml", "toml", "sh", "sql", "csv", "log", "ini" -> "text/plain"
+                "zip" -> "application/zip"
+                else -> "application/octet-stream"
+            }
+        }
+
+        fun categorize(isDir: Boolean, ext: String, mime: String): FileCategory {
+            if (isDir) return FileCategory.ALL
+            return when {
+                mime.startsWith("video/") || ext in setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "m4v", "3gp", "ts", "m3u8") -> FileCategory.VIDEO
+                mime.startsWith("audio/") || ext in setOf("mp3", "flac", "wav", "ogg", "m4a", "aac", "opus", "wma", "aiff") -> FileCategory.AUDIO
+                mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "svg") -> FileCategory.IMAGE
+                ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz") -> FileCategory.ARCHIVE
+                ext in setOf("kt", "java", "py", "js", "ts", "html", "css", "json", "xml", "yaml", "yml", "toml", "sh", "sql", "srt", "vtt", "gradle", "kts") -> FileCategory.CODE
+                ext in setOf("pdf", "txt", "md", "markdown", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "epub", "log", "rtf") -> FileCategory.DOCUMENT
+                else -> FileCategory.OTHER
+            }
+        }
+
+        fun isTextEditable(node: BexFileNode): Boolean {
+            return !node.isDirectory && (
+                node.category == FileCategory.CODE ||
+                    node.extension in setOf("txt", "md", "markdown", "csv", "log", "rtf", "ini", "cfg", "conf", "srt", "vtt") ||
+                    node.mimeType.startsWith("text/")
+                )
+        }
+    }
+}
