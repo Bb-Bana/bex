@@ -847,3 +847,218 @@ fun PlayerScreen(
             onDismiss = { showSleepSheet = false },
         )
     }
+    if (showSubSyncSheet) {
+        SubtitleSyncBottomSheet(
+            offsetMs = playerState.subtitleOffsetMs,
+            onAdjustOffset = onAdjustSubtitleOffset,
+            onReset = onResetSubtitleOffset,
+            onDismiss = { showSubSyncSheet = false },
+        )
+    }
+
+    if (showBookmarkDialog) {
+        com.example.ui.screens.TextInputDialog(
+            title = "Save Playback Moment",
+            label = "Optional note (e.g. Best scene)",
+            initialValue = "Saved moment",
+            confirmText = "Save Bookmark",
+            onConfirm = {
+                onAddBookmark(it)
+                showBookmarkDialog = false
+            },
+            onDismiss = { showBookmarkDialog = false },
+        )
+    }
+
+    if (showPlaylistSheet) {
+        PlaylistBottomSheet(
+            playlists = playlists,
+            onAddToPlaylist = {
+                onAddToPlaylist(it)
+                showPlaylistSheet = false
+            },
+            onCreatePlaylist = {
+                onCreatePlaylist(it)
+                showPlaylistSheet = false
+            },
+            onDismiss = { showPlaylistSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun SleekAudioDeckSurface(
+    item: BexMediaItem,
+    isPlaying: Boolean,
+    isAudioOnlyVideo: Boolean,
+    onSwitchToVideo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "audio_deck")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 36_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "disc_rotation",
+    )
+
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF151925), Color(0xFF080A10), Color(0xFF111827))
+                )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Cosmic disc rings
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxRadius = size.minDimension * 0.44f
+            for (i in 0..8) {
+                val radius = maxRadius * (0.65f + i * 0.065f)
+                drawCircle(
+                    color = Color(0xFF3E5877).copy(alpha = 0.10f - i * 0.006f),
+                    radius = radius,
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(240.dp)
+                    .rotate(if (isPlaying) rotation else 0f)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF1E293B), Color(0xFF090B13), Color(0xFF334155))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Vinyl grooves
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    for (ring in 1..16) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.035f),
+                            radius = size.minDimension * ring / 34f,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF64748B).copy(alpha = 0.5f), Color(0xFF0F172A), Color(0xFF020617))
+                        ),
+                        radius = size.minDimension * 0.23f,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Rounded.Headphones,
+                        contentDescription = "Audio",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(42.dp),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("BEX", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(34.dp))
+            Text(item.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center, maxLines = 2)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(item.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, maxLines = 2)
+            Spacer(modifier = Modifier.height(32.dp))
+            BexWaveformVisualizer(
+                isPlaying = isPlaying,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                barCount = 38,
+            )
+            if (isAudioOnlyVideo) {
+                Spacer(modifier = Modifier.height(24.dp))
+                OutlinedButton(onClick = onSwitchToVideo) {
+                    Icon(Icons.Rounded.Videocam, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Return to Video")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun GlassTextChip(
+    text: String,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.10f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun TransportButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = 0.86f), modifier = Modifier.size(25.dp))
+        Text(label, color = Color.White.copy(alpha = 0.63f), style = MaterialTheme.typography.labelSmall)
+    }
+}
