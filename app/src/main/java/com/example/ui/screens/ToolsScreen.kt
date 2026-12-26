@@ -388,3 +388,155 @@ fun ToolsScreen(
                                     Text("\${entries.size} track\${if (entries.size == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (entries.isNotEmpty()) {
+                                    IconButton(onClick = { onPlayPlaylist(entries) }) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play playlist", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete playlist", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Timestamped Bookmarks
+        if (bookmarks.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = "Saved Moments (\${bookmarks.size})")
+                    bookmarks.take(8).forEach { bm ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onJumpBookmark(bm) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(bm.note, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("\${bm.mediaTitle} • \${formatDuration(bm.positionMs)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                                IconButton(onClick = { onDeleteBookmark(bm.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete bookmark", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Settings
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Settings", style = MaterialTheme.typography.headlineMedium)
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.DarkMode,
+                        title = "Dark Studio Theme",
+                        subtitle = "Obsidian low-glare cinema palette",
+                        checked = settings.darkTheme,
+                        onCheckedChange = onSetDarkTheme,
+                        modifier = Modifier.testTag("settings_dark_theme_switch"),
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Visibility,
+                        title = "Show Hidden Files",
+                        subtitle = "Display .dotfiles in folder listings",
+                        checked = settings.showHiddenFiles,
+                        onCheckedChange = onSetShowHidden,
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.PlayArrow,
+                        title = "Auto-Resume Playback",
+                        subtitle = "Remember timestamp for videos and audio",
+                        checked = settings.resumePlayback,
+                        onCheckedChange = onSetResumePlayback,
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.TouchApp,
+                        title = "Video Gesture Controls",
+                        subtitle = "Edge swipe brightness/volume & double-tap seek",
+                        checked = settings.gestureControls,
+                        onCheckedChange = onSetGestures,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Subtitle Text Size", style = MaterialTheme.typography.titleSmall)
+                            Text("\${settings.subtitleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = settings.subtitleFontSizeSp,
+                            onValueChange = onSetSubtitleSize,
+                            valueRange = 12f..28f,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        "Bex 1.0 • Privacy-first local media player & file studio using zero-permission Android Photo Picker and Storage Access Framework.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCreatePlaylistDialog) {
+        TextInputDialog(
+            title = "New Playlist",
+            label = "Playlist name",
+            confirmText = "Create",
+            onConfirm = {
+                onCreatePlaylist(it)
+                showCreatePlaylistDialog = false
+            },
+            onDismiss = { showCreatePlaylistDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
