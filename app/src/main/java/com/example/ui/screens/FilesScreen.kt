@@ -661,3 +661,223 @@ private fun FilePaneView(
                         Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move")
                     }
                     IconButton(onClick = { compressTargets = selectedNodes }) {
+                        Icon(Icons.Rounded.Archive, contentDescription = "Compress to ZIP")
+                    }
+                    IconButton(onClick = { onShareNodes(selectedNodes) }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share")
+                    }
+                    IconButton(onClick = { onDeleteNodes(selectedNodes, pane.rootType == StorageRootType.TRASH) }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        } else if (pane.rootType == StorageRootType.TRASH) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Items wait safely before permanent removal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (pane.items.isNotEmpty()) {
+                    TextButton(onClick = onEmptyTrash, modifier = Modifier.testTag("empty_trash_button")) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Empty", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SmallActionPill(
+                    icon = Icons.Rounded.CreateNewFolder,
+                    label = "Folder",
+                    onClick = { showNewFolderDialog = true },
+                    modifier = Modifier.testTag(if (isSecondary) "new_folder_secondary" else "new_folder_button"),
+                )
+                SmallActionPill(
+                    icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                    label = "File",
+                    onClick = { showNewFileDialog = true },
+                    modifier = Modifier.testTag(if (isSecondary) "new_file_secondary" else "new_file_button"),
+                )
+                if (!pane.isSaf) {
+                    SmallActionPill(
+                        icon = Icons.Rounded.UploadFile,
+                        label = "Import",
+                        onClick = onImportFiles,
+                        modifier = Modifier.testTag(if (isSecondary) "import_secondary" else "import_files_button"),
+                    )
+                }
+                FileCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = pane.selectedCategory == cat,
+                        onClick = { onCategoryChange(cat) },
+                        label = { Text(cat.label) },
+                    )
+                }
+            }
+        }
+
+        // File List / Grid Content
+        val list = pane.filteredItems
+        when {
+            pane.isLoading -> {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            pane.error != null -> {
+                BexEmptyState(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "Cannot read folder",
+                    subtitle = pane.error,
+                    action = { OutlinedButton(onClick = onRefresh) { Text("Retry") } },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            list.isEmpty() -> {
+                BexEmptyState(
+                    icon = if (pane.rootType == StorageRootType.TRASH) Icons.Rounded.Delete else Icons.Rounded.FolderOpen,
+                    title = if (pane.rootType == StorageRootType.TRASH) "Recycle Bin is clean" else "This folder is empty",
+                    subtitle = if (pane.rootType == StorageRootType.TRASH) {
+                        "Deleted workspace items appear here until restored or cleared."
+                    } else {
+                        "Create a folder or file, or import media and documents from your device."
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            gridView -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 128.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 110.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(list, key = { it.id }) { node ->
+                        FileGridCard(
+                            node = node,
+                            selected = node.id in pane.selectedIds,
+                            isStarred = favorites.any { it.uri == node.pathOrUri },
+                            onTap = { onTapNode(node) },
+                            onLongPress = { onLongPressNode(node) },
+                            onRename = { renameTarget = node },
+                            onDelete = { onDeleteNodes(listOf(node), pane.rootType == StorageRootType.TRASH) },
+                            onRestore = { onRestoreNode(node) },
+                            onCopy = { onCopyToClipboard(listOf(node), false) },
+                            onMove = { onCopyToClipboard(listOf(node), true) },
+                            onCompress = { compressTargets = listOf(node) },
+                            onExtract = { onExtractZip(node) },
+                            onInspect = { onInspectNode(node) },
+                            onEdit = { onEditTextNode(node) },
+                            onShare = { onShareNodes(listOf(node)) },
+                            onToggleStar = { onToggleFavoriteFile(node) },
+                        )
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(list, key = { it.id }) { node ->
+                        FileListRow(
+                            node = node,
+                            selected = node.id in pane.selectedIds,
+                            isStarred = favorites.any { it.uri == node.pathOrUri },
+                            onTap = { onTapNode(node) },
+                            onLongPress = { onLongPressNode(node) },
+                            onRename = { renameTarget = node },
+                            onDelete = { onDeleteNodes(listOf(node), pane.rootType == StorageRootType.TRASH) },
+                            onRestore = { onRestoreNode(node) },
+                            onCopy = { onCopyToClipboard(listOf(node), false) },
+                            onMove = { onCopyToClipboard(listOf(node), true) },
+                            onCompress = { compressTargets = listOf(node) },
+                            onExtract = { onExtractZip(node) },
+                            onInspect = { onInspectNode(node) },
+                            onEdit = { onEditTextNode(node) },
+                            onShare = { onShareNodes(listOf(node)) },
+                            onToggleStar = { onToggleFavoriteFile(node) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewFolderDialog) {
+        TextInputDialog(
+            title = "New Folder",
+            label = "Folder name",
+            confirmText = "Create",
+            onConfirm = {
+                onCreateFolder(it)
+                showNewFolderDialog = false
+            },
+            onDismiss = { showNewFolderDialog = false },
+        )
+    }
+
+    if (showNewFileDialog) {
+        TextInputDialog(
+            title = "New Text / Code File",
+            label = "Filename (e.g. notes.md, config.json)",
+            initialValue = "notes.md",
+            confirmText = "Create",
+            onConfirm = {
+                onCreateFile(it)
+                showNewFileDialog = false
+            },
+            onDismiss = { showNewFileDialog = false },
+        )
+    }
+
+    renameTarget?.let { target ->
+        TextInputDialog(
+            title = "Rename",
+            label = "New name",
+            initialValue = target.name,
+            confirmText = "Rename",
+            onConfirm = { newName ->
+                onRenameNode(target, newName)
+                renameTarget = null
+            },
+            onDismiss = { renameTarget = null },
+        )
+    }
+
+    compressTargets?.let { targets ->
+        val defaultName = if (targets.size == 1) "\${targets.first().name.substringBeforeLast('.')}.zip" else "Bex_Archive.zip"
+        TextInputDialog(
+            title = "Compress to ZIP",
+            label = "Archive name",
+            initialValue = defaultName,
+            confirmText = "Compress",
+            onConfirm = { zipName ->
+                onCompressNodes(targets, zipName)
+                compressTargets = null
+            },
+            onDismiss = { compressTargets = null },
+        )
+    }
+}
+
+@Composable
+private fun SmallActionPill(
