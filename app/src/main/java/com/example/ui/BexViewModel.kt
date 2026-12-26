@@ -218,3 +218,286 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _workspaceRecents = MutableStateFlow<List<BexFileNode>>(emptyList())
     val workspaceRecents: StateFlow<List<BexFileNode>> = _workspaceRecents.asStateFlow()
+
+    private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val snackbarMessage = _snackbarMessage.asSharedFlow()
+
+    private val _pendingShareIntent = MutableSharedFlow<Intent>(extraBufferCapacity = 2)
+    val pendingShareIntent = _pendingShareIntent.asSharedFlow()
+
+    init {
+        refreshPane(isSecondary = false)
+        refreshPane(isSecondary = true)
+        refreshStorageStats()
+    }
+
+    fun selectTab(tab: BexTab) {
+        _activeTab.value = tab
+        if (tab == BexTab.TOOLS) refreshStorageStats()
+    }
+
+    fun toggleDualPane() {
+        _dualPaneEnabled.value = !_dualPaneEnabled.value
+        if (_dualPaneEnabled.value) refreshPane(isSecondary = true)
+    }
+
+    fun emitMessage(msg: String) {
+        _snackbarMessage.tryEmit(msg)
+    }
+
+    // ---- File Navigation ----
+
+    fun openWorkspaceRoot(isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        val path = fileRepo.workspaceRoot.absolutePath
+        stateFlow.update {
+            it.copy(
+                rootType = StorageRootType.WORKSPACE,
+                currentPathOrUri = path,
+                rootDisplayName = "Bex Workspace",
+                isSaf = false,
+                breadcrumbs = listOf(BreadcrumbSegment("Workspace", path, false)),
+                selectedIds = emptySet(),
+                searchQuery = "",
+                selectedCategory = FileCategory.ALL,
+            )
+        }
+        refreshPane(isSecondary)
+    }
+
+    fun openTrashRoot(isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        val path = fileRepo.trashRoot.absolutePath
+        stateFlow.update {
+            it.copy(
+                rootType = StorageRootType.TRASH,
+                currentPathOrUri = path,
+                rootDisplayName = "Recycle Bin",
+                isSaf = false,
+                breadcrumbs = listOf(BreadcrumbSegment("Recycle Bin", path, false)),
+                selectedIds = emptySet(),
+                searchQuery = "",
+                selectedCategory = FileCategory.ALL,
+            )
+        }
+        refreshPane(isSecondary)
+    }
+
+    fun openMountedRoot(root: MountedRootEntity, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update {
+            it.copy(
+                rootType = StorageRootType.SAF_TREE,
+                currentPathOrUri = root.treeUri,
+                rootDisplayName = root.displayName,
+                isSaf = true,
+                breadcrumbs = listOf(BreadcrumbSegment(root.displayName, root.treeUri, true)),
+                selectedIds = emptySet(),
+                searchQuery = "",
+                selectedCategory = FileCategory.ALL,
+            )
+        }
+        refreshPane(isSecondary)
+    }
+
+    fun openFolder(node: BexFileNode, isSecondary: Boolean = false) {
+        if (!node.isDirectory) return
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        val newCrumb = BreadcrumbSegment(node.name, node.pathOrUri, node.isSaf)
+        stateFlow.update { state ->
+            val existingIdx = state.breadcrumbs.indexOfFirst { it.pathOrUri == node.pathOrUri }
+            val updatedCrumbs = if (existingIdx >= 0) {
+                state.breadcrumbs.take(existingIdx + 1)
+            } else {
+                state.breadcrumbs + newCrumb
+            }
+            state.copy(
+                currentPathOrUri = node.pathOrUri,
+                isSaf = node.isSaf,
+                breadcrumbs = updatedCrumbs,
+                selectedIds = emptySet(),
+                searchQuery = "",
+            )
+        }
+        refreshPane(isSecondary)
+    }
+
+    fun navigateToBreadcrumb(segment: BreadcrumbSegment, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { state ->
+            val idx = state.breadcrumbs.indexOfFirst { it.pathOrUri == segment.pathOrUri }
+            val updated = if (idx >= 0) state.breadcrumbs.take(idx + 1) else listOf(segment)
+            state.copy(
+                currentPathOrUri = segment.pathOrUri,
+                isSaf = segment.isSaf,
+                breadcrumbs = updated,
+                selectedIds = emptySet(),
+            )
+        }
+        refreshPane(isSecondary)
+    }
+
+    fun navigateUp(isSecondary: Boolean = false): Boolean {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        val crumbs = stateFlow.value.breadcrumbs
+        if (crumbs.size <= 1) return false
+        navigateToBreadcrumb(crumbs[crumbs.size - 2], isSecondary)
+        return true
+    }
+
+    fun refreshPane(isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        val snapshot = stateFlow.value
+        val showHidden = settings.value.showHiddenFiles
+        viewModelScope.launch {
+            stateFlow.update { it.copy(isLoading = true, error = null) }
+            val items = runCatching {
+                if (snapshot.isSaf) {
+                    fileRepo.listSafDirectory(snapshot.currentPathOrUri, showHidden, snapshot.sortOption)
+                } else {
+                    fileRepo.listWorkspaceDirectory(
+                        dir = File(snapshot.currentPathOrUri),
+                        showHidden = showHidden,
+                        sort = snapshot.sortOption,
+                        isTrash = snapshot.rootType == StorageRootType.TRASH,
+                    )
+                }
+            }.getOrElse { err ->
+                stateFlow.update { it.copy(isLoading = false, error = err.localizedMessage ?: "Failed to load folder") }
+                return@launch
+            }
+            stateFlow.update { it.copy(items = items, isLoading = false) }
+        }
+    }
+
+    fun setSearchQuery(query: String, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { it.copy(searchQuery = query) }
+    }
+
+    fun setCategoryFilter(category: FileCategory, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { it.copy(selectedCategory = category) }
+    }
+
+    fun setSortOption(sort: SortOption, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { it.copy(sortOption = sort) }
+        refreshPane(isSecondary)
+    }
+
+    fun toggleSelection(nodeId: String, isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { state ->
+            val updated = if (nodeId in state.selectedIds) state.selectedIds - nodeId else state.selectedIds + nodeId
+            state.copy(selectedIds = updated)
+        }
+    }
+
+    fun selectAll(isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { state ->
+            val allIds = state.filteredItems.map { it.id }.toSet()
+            state.copy(selectedIds = if (state.selectedIds.size == allIds.size) emptySet() else allIds)
+        }
+    }
+
+    fun clearSelection(isSecondary: Boolean = false) {
+        val stateFlow = if (isSecondary) _secondaryPane else _primaryPane
+        stateFlow.update { it.copy(selectedIds = emptySet()) }
+    }
+
+    // ---- File Actions ----
+
+    fun handleNodeTap(node: BexFileNode, isSecondary: Boolean = false) {
+        val state = (if (isSecondary) _secondaryPane else _primaryPane).value
+        if (state.selectedIds.isNotEmpty()) {
+            toggleSelection(node.id, isSecondary)
+            return
+        }
+        when {
+            node.isDirectory -> openFolder(node, isSecondary)
+            node.category == FileCategory.VIDEO || node.category == FileCategory.AUDIO -> {
+                val queue = state.filteredItems
+                    .filter { !it.isDirectory && (it.category == FileCategory.VIDEO || it.category == FileCategory.AUDIO) }
+                    .map { fileRepo.nodeToMediaItem(it) }
+                val item = fileRepo.nodeToMediaItem(node)
+                playerController.playItem(item, queue, settings.value.resumePlayback, openOverlay = true)
+            }
+            node.category == FileCategory.IMAGE -> _imageViewerNode.value = node
+            node.extension == "zip" -> openZipInspector(node)
+            BexFileRepository.isTextEditable(node) -> openTextEditor(node)
+            else -> inspectNode(node)
+        }
+    }
+
+    fun createFolder(name: String, isSecondary: Boolean = false) {
+        val state = (if (isSecondary) _secondaryPane else _primaryPane).value
+        viewModelScope.launch {
+            fileRepo.createFolder(state.currentPathOrUri, state.isSaf, name)
+                .onSuccess {
+                    emitMessage("Created folder \"$name\"")
+                    refreshPane(isSecondary)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Could not create folder") }
+        }
+    }
+
+    fun createTextFile(name: String, initial: String = "", isSecondary: Boolean = false) {
+        val state = (if (isSecondary) _secondaryPane else _primaryPane).value
+        viewModelScope.launch {
+            fileRepo.createTextFile(state.currentPathOrUri, state.isSaf, name, initial)
+                .onSuccess {
+                    emitMessage("Created file \"$name\"")
+                    refreshPane(isSecondary)
+                    openTextEditor(it)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Could not create file") }
+        }
+    }
+
+    fun renameNode(node: BexFileNode, name: String, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            fileRepo.rename(node, name)
+                .onSuccess {
+                    emitMessage("Renamed to \"$name\"")
+                    refreshPane(isSecondary)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Rename failed") }
+        }
+    }
+
+    fun deleteNodes(nodes: List<BexFileNode>, permanently: Boolean = false, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            nodes.forEach { node ->
+                val result = if (permanently || node.isTrashed) fileRepo.deletePermanently(node) else fileRepo.moveToTrash(node)
+                result.onFailure { emitMessage(it.localizedMessage ?: "Delete failed") }
+            }
+            clearSelection(isSecondary)
+            refreshPane(isSecondary)
+            refreshStorageStats()
+        }
+    }
+
+    fun restoreNode(node: BexFileNode, isSecondary: Boolean = false) {
+        viewModelScope.launch {
+            fileRepo.restoreFromTrash(node)
+                .onSuccess {
+                    emitMessage("Restored ${node.name}")
+                    refreshPane(isSecondary)
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Restore failed") }
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            fileRepo.emptyTrash()
+                .onSuccess {
+                    emitMessage("Recycle Bin emptied")
+                    refreshPane(false)
+                    refreshStorageStats()
+                }
+                .onFailure { emitMessage(it.localizedMessage ?: "Could not empty Recycle Bin") }
+        }
+    }
