@@ -436,3 +436,183 @@ class BexFileRepository(private val context: Context) {
             }
         }
 
+        var height: Int? = null
+        var durationMs: Long? = null
+        var bitrateKbps: Int? = null
+        var artist: String? = null
+        var album: String? = null
+        var frameRate: String? = null
+
+        if (!node.isDirectory) {
+            if (node.category == FileCategory.IMAGE) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    openInputStream(node)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                    if (opts.outWidth > 0 && opts.outHeight > 0) {
+                        width = opts.outWidth
+                        height = opts.outHeight
+                    }
+                }
+            } else if (node.category == FileCategory.VIDEO || node.category == FileCategory.AUDIO) {
+                val retriever = MediaMetadataRetriever()
+                runCatching {
+                    if (node.isSaf) {
+                        retriever.setDataSource(context, Uri.parse(node.pathOrUri))
+                    } else {
+                        retriever.setDataSource(node.pathOrUri)
+                    }
+                    durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    bitrateKbps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()?.div(1000)
+                    width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                    height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                    artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                    frameRate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+                }
+                runCatching { retriever.release() }
+            }
+        }
+
+        val md5 = if (!node.isDirectory) computeDigest(node, "MD5") else "—"
+        val sha1 = if (!node.isDirectory) computeDigest(node, "SHA-1") else "—"
+        val sha256 = if (!node.isDirectory) computeDigest(node, "SHA-256") else "—"
+
+        FileInspectorInfo(
+            node = node,
+            md5 = md5,
+            sha1 = sha1,
+            sha256 = sha256,
+            width = width,
+            height = height,
+            durationMs = durationMs,
+            bitrateKbps = bitrateKbps,
+            artist = artist,
+            album = album,
+            frameRate = frameRate,
+            isComputingHashes = false,
+        )
+    }
+
+    suspend fun analyzeStorage(): StorageStats = withContext(Dispatchers.IO) {
+        val statFs = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
+        val total = statFs?.totalBytes ?: 0L
+        val free = statFs?.availableBytes ?: 0L
+        val used = (total - free).coerceAtLeast(0L)
+
+        val categoryBytes = mutableMapOf<FileCategory, Long>()
+        val categoryCounts = mutableMapOf<FileCategory, Int>()
+        val allFiles = mutableListOf<BexFileNode>()
+        var folders = 0
+        var wsTotal = 0L
+
+        workspaceRoot.walkTopDown().forEach { f ->
+            if (f == workspaceRoot) return@forEach
+            if (f.isDirectory) {
+                folders++
+            } else {
+                val node = f.toNode()
+                allFiles.add(node)
+                wsTotal += node.sizeBytes
+                categoryBytes[node.category] = (categoryBytes[node.category] ?: 0L) + node.sizeBytes
+                categoryCounts[node.category] = (categoryCounts[node.category] ?: 0) + 1
+            }
+        }
+
+        var trashTotal = 0L
+        trashRoot.walkTopDown().filter { it.isFile }.forEach { trashTotal += it.length() }
+
+        StorageStats(
+            deviceTotalBytes = total,
+            deviceFreeBytes = free,
+            deviceUsedBytes = used,
+            workspaceTotalBytes = wsTotal,
+            trashBytes = trashTotal,
+            categoryBytes = categoryBytes,
+            categoryCounts = categoryCounts,
+            largestFiles = allFiles.sortedByDescending { it.sizeBytes }.take(10),
+            totalFileCount = allFiles.size,
+            totalFolderCount = folders,
+            isScanning = false,
+        )
+    }
+
+    suspend fun findDuplicates(): List<DuplicateGroup> = withContext(Dispatchers.IO) {
+        val bySize = mutableMapOf<Long, MutableList<BexFileNode>>()
+        workspaceRoot.walkTopDown()
+            .filter { it.isFile && it.length() > 0L }
+            .forEach { file ->
+                val node = file.toNode()
+                bySize.getOrPut(node.sizeBytes) { mutableListOf() }.add(node)
+            }
+
+        val groups = mutableListOf<DuplicateGroup>()
+        bySize.values.filter { it.size > 1 }.forEach { sameSizeList ->
+            val byHash = mutableMapOf<String, MutableList<BexFileNode>>()
+            sameSizeList.forEach { node ->
+                val hash = computeDigest(node, "SHA-256")
+                if (hash.isNotBlank() && hash != "Unavailable") {
+                    byHash.getOrPut(hash) { mutableListOf() }.add(node)
+                }
+            }
+            byHash.forEach { (hash, files) ->
+                if (files.size > 1) {
+                    groups.add(DuplicateGroup(sha256 = hash, sizeBytes = files.first().sizeBytes, files = files))
+                }
+            }
+        }
+        groups.sortedByDescending { it.wastedBytes }
+    }
+
+    fun getShareUri(node: BexFileNode): Uri {
+        return if (node.isSaf) {
+            Uri.parse(node.pathOrUri)
+        } else {
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(node.pathOrUri),
+            )
+        }
+    }
+
+    fun createShareIntent(nodes: List<BexFileNode>): Intent? {
+        if (nodes.isEmpty()) return null
+        return if (nodes.size == 1) {
+            val node = nodes.first()
+            Intent(Intent.ACTION_SEND).apply {
+                type = node.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, getShareUri(node))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            val uris = ArrayList(nodes.map { getShareUri(it) })
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    fun nodeToMediaItem(node: BexFileNode): BexMediaItem {
+        val kind = when (node.category) {
+            FileCategory.AUDIO -> MediaKind.AUDIO
+            FileCategory.IMAGE -> MediaKind.IMAGE
+            else -> MediaKind.VIDEO
+        }
+        val uri = if (node.isSaf) node.pathOrUri else Uri.fromFile(File(node.pathOrUri)).toString()
+        return BexMediaItem(
+            uri = uri,
+            title = node.name,
+            subtitle = if (node.isSaf) "Mounted Folder • ${node.extension.uppercase()}" else "Workspace • ${node.extension.uppercase()}",
+            kind = kind,
+            mimeType = node.mimeType,
+            sizeBytes = node.sizeBytes,
+            isRemoteStream = false,
+        )
+    }
+
+    fun uriToMediaItem(uri: Uri): BexMediaItem {
+        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Media Item"
+        val mime = context.contentResolver.getType(uri) ?: guessMimeType(name)
+        val size = queryFileSize(uri)
