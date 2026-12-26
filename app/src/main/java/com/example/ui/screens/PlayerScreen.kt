@@ -1308,3 +1308,204 @@ private fun SleepTimerBottomSheet(
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubtitleSyncBottomSheet(
+    offsetMs: Long,
+    onAdjustOffset: (Long) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text("Subtitle Synchronization", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Shift subtitle timing forward or backward to match the spoken dialogue.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = if (offsetMs >= 0L) "+\${offsetMs} ms" else "−\${kotlin.math.abs(offsetMs)} ms",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                OutlinedButton(onClick = { onAdjustOffset(-500L) }) { Text("−0.5s") }
+                OutlinedButton(onClick = { onAdjustOffset(-100L) }) { Text("−0.1s") }
+                OutlinedButton(onClick = { onAdjustOffset(100L) }) { Text("+0.1s") }
+                OutlinedButton(onClick = { onAdjustOffset(500L) }) { Text("+0.5s") }
+            }
+            Button(
+                onClick = onReset,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                Text("Reset Sync")
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistBottomSheet(
+    playlists: List<PlaylistEntity>,
+    onAddToPlaylist: (Long) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var showNew by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text("Add to Playlist", style = MaterialTheme.typography.headlineMedium)
+            Spacer(modifier = Modifier.height(10.dp))
+            if (playlists.isEmpty()) {
+                Text(
+                    "Create a playlist to organize your favorite videos, music, and podcasts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                playlists.forEach { playlist ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clickable { onAddToPlaylist(playlist.id) },
+                    ) {
+                        Text(
+                            playlist.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { showNew = true },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) {
+                Text("Create New Playlist")
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+    }
+    if (showNew) {
+        com.example.ui.screens.TextInputDialog(
+            title = "Create Playlist",
+            label = "Playlist name",
+            confirmText = "Create",
+            onConfirm = {
+                onCreatePlaylist(it)
+                showNew = false
+            },
+            onDismiss = { showNew = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqualizerBottomSheet(
+    state: EqualizerState,
+    onSetEnabled: (Boolean) -> Unit,
+    onSetBand: (Int, Int) -> Unit,
+    onApplyPreset: (EqPreset) -> Unit,
+    onSetBassBoost: (Int) -> Unit,
+    onSetVirtualizer: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Audio Equalizer", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                Switch(checked = state.enabled, onCheckedChange = onSetEnabled)
+            }
+            Text(
+                if (state.hardwareAvailable) "System audio effects connected" else "Hardware effects unavailable on this device — controls may not apply",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EqPreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = state.preset == preset,
+                        onClick = { onApplyPreset(preset) },
+                        label = { Text(preset.displayName) },
+                    )
+                }
+            }
+            state.bands.forEach { band ->
+                var sliderValue by remember(band.index, band.levelMb) { mutableFloatStateOf(band.levelMb.toFloat()) }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(band.label, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (band.levelMb >= 0) "+\${band.levelMb} mB" else "\${band.levelMb} mB",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = {
+                            sliderValue = it
+                            onSetBand(band.index, it.toInt())
+                        },
+                        valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
+                        enabled = state.enabled,
+                    )
+                }
+            }
+
+            var bass by remember(state.bassBoostStrength) { mutableFloatStateOf(state.bassBoostStrength.toFloat()) }
+            Column {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Bass Boost", style = MaterialTheme.typography.titleSmall)
+                    Text("\${bass.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                }
+                Slider(
+                    value = bass,
+                    onValueChange = { bass = it; onSetBassBoost(it.toInt() * 10) },
+                    valueRange = 0f..100f,
+                    enabled = state.enabled,
+                )
+            }
+
+            var virtual by remember(state.virtualizerStrength) { mutableFloatStateOf(state.virtualizerStrength.toFloat()) }
+            Column {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Virtual Surround", style = MaterialTheme.typography.titleSmall)
+                    Text("\${virtual.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                }
+                Slider(
+                    value = virtual,
+                    onValueChange = { virtual = it; onSetVirtualizer(it.toInt() * 10) },
+                    valueRange = 0f..100f,
+                    enabled = state.enabled,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
