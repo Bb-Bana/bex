@@ -218,7 +218,7 @@ fun FilesScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "\${if (clip.isMove) "Move" else "Copy"} \${clip.nodes.size} item\${if (clip.nodes.size == 1) "" else "s"}",
+                            "${if (clip.isMove) "Move" else "Copy"} ${clip.nodes.size} item${if (clip.nodes.size == 1) "" else "s"}",
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f),
                         )
@@ -524,7 +524,7 @@ private fun FilePaneView(
                     trailingIcon = {
                         Icon(
                             Icons.Rounded.Close,
-                            contentDescription = "Unmount \${root.displayName}",
+                            contentDescription = "Unmount ${root.displayName}",
                             modifier = Modifier
                                 .size(16.dp)
                                 .clickable { onUnmountRoot(root.treeUri) },
@@ -650,7 +650,7 @@ private fun FilePaneView(
                     IconButton(onClick = onClearSelection) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
                     }
-                    Text("\${selectedNodes.size} selected", style = MaterialTheme.typography.titleSmall)
+                    Text("${selectedNodes.size} selected", style = MaterialTheme.typography.titleSmall)
                     IconButton(onClick = onSelectAll) {
                         Icon(Icons.Rounded.SelectAll, contentDescription = "Select all")
                     }
@@ -864,7 +864,7 @@ private fun FilePaneView(
     }
 
     compressTargets?.let { targets ->
-        val defaultName = if (targets.size == 1) "\${targets.first().name.substringBeforeLast('.')}.zip" else "Bex_Archive.zip"
+        val defaultName = if (targets.size == 1) "${targets.first().name.substringBeforeLast('.')}.zip" else "Bex_Archive.zip"
         TextInputDialog(
             title = "Compress to ZIP",
             label = "Archive name",

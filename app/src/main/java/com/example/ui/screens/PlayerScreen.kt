@@ -352,7 +352,7 @@ fun PlayerScreen(
                                 val target = (playerState.positionMs + horizontalSeekDeltaMs).coerceIn(0L, playerState.durationMs.coerceAtLeast(1L))
                                 val sign = if (horizontalSeekDeltaMs >= 0) "+" else "−"
                                 hudIconType = "seek"
-                                gestureHudText = "$sign\${formatDuration(kotlin.math.abs(horizontalSeekDeltaMs))}  •  \${formatDuration(target)}"
+                                gestureHudText = "$sign${formatDuration(kotlin.math.abs(horizontalSeekDeltaMs))}  •  ${formatDuration(target)}"
                             }
                         },
                 ) {
@@ -388,7 +388,7 @@ fun PlayerScreen(
                                         win.attributes = lp
                                     }
                                     hudIconType = "brightness"
-                                    gestureHudText = "\${(localBrightness * 100).toInt()}%"
+                                    gestureHudText = "${(localBrightness * 100).toInt()}%"
                                 }
                             },
                     )
@@ -421,7 +421,7 @@ fun PlayerScreen(
                                     val vol = (localVolumeRatio * maxVolume).toInt().coerceIn(0, maxVolume)
                                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, vol, 0)
                                     hudIconType = "volume"
-                                    gestureHudText = "\${(localVolumeRatio * 100).toInt()}%"
+                                    gestureHudText = "${(localVolumeRatio * 100).toInt()}%"
                                 }
                             },
                     )
@@ -562,7 +562,7 @@ fun PlayerScreen(
                                 text = buildString {
                                     append(item.subtitle.ifBlank { item.kind.name })
                                     if (playerState.videoWidth > 0 && !isAudioView) {
-                                        append(" • \${playerState.videoWidth}×\${playerState.videoHeight}")
+                                        append(" • ${playerState.videoWidth}×${playerState.videoHeight}")
                                     }
                                 },
                                 color = Color.White.copy(alpha = 0.70f),
@@ -715,13 +715,13 @@ fun PlayerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    "\${formatDuration(playerState.positionMs)} / \${formatDuration(playerState.durationMs)}",
+                                    "${formatDuration(playerState.positionMs)} / ${formatDuration(playerState.durationMs)}",
                                     color = Color.White.copy(alpha = 0.85f),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     GlassTextChip(
-                                        text = "\${playerState.playbackSpeed}×",
+                                        text = "${playerState.playbackSpeed}×",
                                         onClick = { showSpeedSheet = true; bumpInteraction() },
                                         icon = Icons.Rounded.Speed,
                                     )
@@ -1198,7 +1198,7 @@ private fun QueueBottomSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Playback Queue", style = MaterialTheme.typography.headlineMedium)
-            Text("\${queue.size} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${queue.size} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(12.dp))
             if (queue.isEmpty()) {
                 Text("Queue is empty.", style = MaterialTheme.typography.bodyMedium)
@@ -1218,7 +1218,7 @@ private fun QueueBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "\${index + 1}",
+                                    "${index + 1}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -1258,7 +1258,7 @@ private fun SpeedBottomSheet(
                         FilterChip(
                             selected = currentSpeed == speed,
                             onClick = { onSelectSpeed(speed) },
-                            label = { Text("\${speed}×") },
+                            label = { Text("${speed}×") },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1281,7 +1281,7 @@ private fun SleepTimerBottomSheet(
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
             Text("Sleep Timer", style = MaterialTheme.typography.headlineMedium)
             Text(
-                remainingSeconds?.let { "Stops playback in \${it / 60}:\${(it % 60).toString().padStart(2, '0')}" } ?: "Pause playback automatically after",
+                remainingSeconds?.let { "Stops playback in ${it / 60}:${(it % 60).toString().padStart(2, '0')}" } ?: "Pause playback automatically after",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1294,7 +1294,7 @@ private fun SleepTimerBottomSheet(
                     FilterChip(
                         selected = false,
                         onClick = { onSetMinutes(mins); onDismiss() },
-                        label = { Text("\${mins}m") },
+                        label = { Text("${mins}m") },
                     )
                 }
             }
@@ -1326,7 +1326,7 @@ private fun SubtitleSyncBottomSheet(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = if (offsetMs >= 0L) "+\${offsetMs} ms" else "−\${kotlin.math.abs(offsetMs)} ms",
+                text = if (offsetMs >= 0L) "+${offsetMs} ms" else "−${kotlin.math.abs(offsetMs)} ms",
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -1461,7 +1461,7 @@ private fun EqualizerBottomSheet(
                     ) {
                         Text(band.label, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (band.levelMb >= 0) "+\${band.levelMb} mB" else "\${band.levelMb} mB",
+                            if (band.levelMb >= 0) "+${band.levelMb} mB" else "${band.levelMb} mB",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.secondary,
                         )
@@ -1482,7 +1482,7 @@ private fun EqualizerBottomSheet(
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Bass Boost", style = MaterialTheme.typography.titleSmall)
-                    Text("\${bass.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text("${bass.toInt()}%", style = MaterialTheme.typography.labelMedium)
                 }
                 Slider(
                     value = bass,
@@ -1496,7 +1496,7 @@ private fun EqualizerBottomSheet(
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Virtual Surround", style = MaterialTheme.typography.titleSmall)
-                    Text("\${virtual.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text("${virtual.toInt()}%", style = MaterialTheme.typography.labelMedium)
                 }
                 Slider(
                     value = virtual,
