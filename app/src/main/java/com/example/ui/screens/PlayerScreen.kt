@@ -1120,6 +1120,8 @@ private fun PrecisionScrubberBar(
         (bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
     val progress = if (isDragging) dragProgress else actualProgress
+    val loopColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)
+    val progressBrush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
 
     Column(modifier = modifier) {
         Canvas(
@@ -1129,13 +1131,13 @@ private fun PrecisionScrubberBar(
                 .pointerInput(durationMs) {
                     detectTapGestures { offset ->
                         if (durationMs > 0L) {
-                            onSeekTo((offset.x / size.width).coerceIn(0f, 1f) * durationMs.toFloat().toLong())
+                            onSeekTo(((offset.x / size.width).coerceIn(0f, 1f) * durationMs.toFloat()).toLong())
                         }
                     }
                 }
                 .pointerInput(durationMs) {
                     var totalWidth = size.width.toFloat().coerceAtLeast(1f)
-                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             isDragging = true
                             dragProgress = (offset.x / totalWidth).coerceIn(0f, 1f)
@@ -1170,7 +1172,7 @@ private fun PrecisionScrubberBar(
                 val startX = loopStartMs.toFloat() / durationMs.toFloat() * size.width
                 val endX = (loopEndMs ?: durationMs).toFloat() / durationMs.toFloat() * size.width
                 drawRoundRect(
-                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+                    color = loopColor,
                     topLeft = Offset(startX, centerY - barHeight),
                     size = Size((endX - startX).coerceAtLeast(0f), barHeight * 2f),
                     cornerRadius = CornerRadius(radius),
@@ -1179,7 +1181,7 @@ private fun PrecisionScrubberBar(
 
             val playedWidth = size.width * progress
             drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
+                brush = progressBrush,
                 topLeft = Offset(0f, centerY - barHeight / 2f),
                 size = Size(playedWidth, barHeight),
                 cornerRadius = CornerRadius(radius),
