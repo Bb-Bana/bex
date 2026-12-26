@@ -218,3 +218,223 @@ fun PlayerScreen(
                             Button(onClick = onPickGallery, modifier = Modifier.testTag("empty_player_gallery")) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
+                                Text("Gallery")
+                            }
+                            OutlinedButton(onClick = onOpenDownloadsTab, modifier = Modifier.testTag("empty_player_downloads")) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Get Media")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onOpenMediaFile) { Text("Open File") }
+                            TextButton(onClick = onOpenStreamDialog) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Stream URL")
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        return
+    }
+
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+
+    val isAudioView = item.kind == MediaKind.AUDIO || playerState.audioOnlyMode
+    var showControls by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableLongStateOf(0L) }
+
+    var showEqSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showSleepSheet by remember { mutableStateOf(false) }
+    var showSubSyncSheet by remember { mutableStateOf(false) }
+    var showBookmarkDialog by remember { mutableStateOf(false) }
+    var showPlaylistSheet by remember { mutableStateOf(false) }
+
+    var hudIconType by remember { mutableStateOf("brightness") } // brightness, volume, seek
+    var gestureHudText by remember { mutableStateOf<String?>(null) }
+    var localBrightness by remember {
+        mutableFloatStateOf(activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.6f)
+    }
+    var localVolumeRatio by remember {
+        mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume)
+    }
+    var horizontalSeekDeltaMs by remember { mutableLongStateOf(0L) }
+
+    val mediaBookmarks = remember(bookmarks, item.uri) { bookmarks.filter { it.mediaUri == item.uri } }
+
+    // Smooth auto-hide controls for cinema immersion during video playback
+    LaunchedEffect(showControls, playerState.isPlaying, isAudioView, interactionTick) {
+        if (!isAudioView && showControls && playerState.isPlaying && !playerState.controlsLocked) {
+            delay(3800L)
+            showControls = false
+        }
+    }
+
+    val bumpInteraction = {
+        interactionTick++
+        showControls = true
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .let { if (isOverlayMode && !playerState.isInPipMode) it.windowInsetsPadding(WindowInsets.safeDrawing) else it },
+    ) {
+        if (isAudioView) {
+            SleekAudioDeckSurface(
+                item = item,
+                isPlaying = playerState.isPlaying,
+                isAudioOnlyVideo = playerState.audioOnlyMode && item.kind != MediaKind.AUDIO,
+                onSwitchToVideo = onToggleAudioOnly,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val aspectModifier = when (playerState.aspectMode) {
+                AspectMode.RATIO_16_9 -> Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
+                AspectMode.RATIO_4_3 -> Modifier.fillMaxWidth().aspectRatio(4f / 3f).align(Alignment.Center)
+                else -> Modifier.fillMaxSize()
+            }
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        keepScreenOn = true
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                update = { view ->
+                    if (view.player !== exoPlayer) view.player = exoPlayer
+                    view.resizeMode = when (playerState.aspectMode) {
+                        AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        AspectMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        AspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
+                modifier = aspectModifier,
+            )
+
+            // Precision Gesture Surface (double-tap ±10s, vertical brightness/volume, horizontal scrub seek)
+            if (!playerState.isInPipMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(gestureControlsEnabled, playerState.controlsLocked, playerState.durationMs) {
+                            if (!gestureControlsEnabled || playerState.controlsLocked) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onDragStart = { horizontalSeekDeltaMs = 0L },
+                                onDragEnd = {
+                                    if (horizontalSeekDeltaMs != 0L) {
+                                        onSeekBy(horizontalSeekDeltaMs)
+                                    }
+                                    horizontalSeekDeltaMs = 0L
+                                    gestureHudText = null
+                                },
+                                onDragCancel = {
+                                    horizontalSeekDeltaMs = 0L
+                                    gestureHudText = null
+                                },
+                            ) { _, dragAmount ->
+                                horizontalSeekDeltaMs += (dragAmount * 140L).toLong()
+                                val target = (playerState.positionMs + horizontalSeekDeltaMs).coerceIn(0L, playerState.durationMs.coerceAtLeast(1L))
+                                val sign = if (horizontalSeekDeltaMs >= 0) "+" else "−"
+                                hudIconType = "seek"
+                                gestureHudText = "$sign\${formatDuration(kotlin.math.abs(horizontalSeekDeltaMs))}  •  \${formatDuration(target)}"
+                            }
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .pointerInput(gestureControlsEnabled, playerState.controlsLocked) {
+                                detectTapGestures(
+                                    onTap = {
+                                        showControls = !showControls
+                                        if (showControls) interactionTick++
+                                    },
+                                    onDoubleTap = {
+                                        if (!playerState.controlsLocked) {
+                                            onSeekBy(-10_000L)
+                                            hudIconType = "seek"
+                                            gestureHudText = "−10s"
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(gestureControlsEnabled, playerState.controlsLocked) {
+                                if (!gestureControlsEnabled || playerState.controlsLocked) return@pointerInput
+                                detectVerticalDragGestures(
+                                    onDragEnd = { gestureHudText = null },
+                                    onDragCancel = { gestureHudText = null },
+                                ) { _, dragAmount ->
+                                    localBrightness = (localBrightness - dragAmount / 520f).coerceIn(0.05f, 1f)
+                                    activity?.window?.let { win ->
+                                        val lp = win.attributes
+                                        lp.screenBrightness = localBrightness
+                                        win.attributes = lp
+                                    }
+                                    hudIconType = "brightness"
+                                    gestureHudText = "\${(localBrightness * 100).toInt()}%"
+                                }
+                            },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .pointerInput(gestureControlsEnabled, playerState.controlsLocked) {
+                                detectTapGestures(
+                                    onTap = {
+                                        showControls = !showControls
+                                        if (showControls) interactionTick++
+                                    },
+                                    onDoubleTap = {
+                                        if (!playerState.controlsLocked) {
+                                            onSeekBy(10_000L)
+                                            hudIconType = "seek"
+                                            gestureHudText = "+10s"
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(gestureControlsEnabled, playerState.controlsLocked) {
+                                if (!gestureControlsEnabled || playerState.controlsLocked) return@pointerInput
+                                detectVerticalDragGestures(
+                                    onDragEnd = { gestureHudText = null },
+                                    onDragCancel = { gestureHudText = null },
+                                ) { _, dragAmount ->
+                                    localVolumeRatio = (localVolumeRatio - dragAmount / 520f).coerceIn(0f, 1f)
+                                    val vol = (localVolumeRatio * maxVolume).toInt().coerceIn(0, maxVolume)
+                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, vol, 0)
+                                    hudIconType = "volume"
+                                    gestureHudText = "\${(localVolumeRatio * 100).toInt()}%"
+                                }
+                            },
+                    )
+                }
+            }
+        }
+
+        // Crisp Cinema Subtitles Overlay
+        if (!playerState.activeSubtitleText.isNullOrBlank() && playerState.subtitlesEnabled) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = if (showControls && !playerState.isInPipMode) 232.dp else 36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
