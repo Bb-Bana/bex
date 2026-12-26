@@ -1062,3 +1062,249 @@ private fun TransportButton(
         Text(label, color = Color.White.copy(alpha = 0.63f), style = MaterialTheme.typography.labelSmall)
     }
 }
+@Composable
+private fun PlayerToolChip(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = 0.10f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun PrecisionScrubberBar(
+    positionMs: Long,
+    bufferedPositionMs: Long,
+    durationMs: Long,
+    loopStartMs: Long?,
+    loopEndMs: Long?,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragProgress by remember { mutableFloatStateOf(0f) }
+    val actualProgress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val bufferedProgress = if (durationMs > 0L) {
+        (bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val progress = if (isDragging) dragProgress else actualProgress
+
+    Column(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(20.dp)
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        if (durationMs > 0L) {
+                            onSeekTo((offset.x / size.width).coerceIn(0f, 1f) * durationMs.toFloat().toLong())
+                        }
+                    }
+                }
+                .pointerInput(durationMs) {
+                    var totalWidth = size.width.toFloat().coerceAtLeast(1f)
+                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            dragProgress = (offset.x / totalWidth).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            if (durationMs > 0L) onSeekTo((dragProgress * durationMs).toLong())
+                            isDragging = false
+                        },
+                        onDragCancel = { isDragging = false },
+                    ) { change, _ ->
+                        dragProgress = (change.position.x / totalWidth).coerceIn(0f, 1f)
+                    }
+                },
+        ) {
+            val centerY = size.height / 2f
+            val barHeight = 5.dp.toPx()
+            val radius = barHeight / 2f
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.25f),
+                topLeft = Offset(0f, centerY - barHeight / 2f),
+                size = Size(size.width, barHeight),
+                cornerRadius = CornerRadius(radius),
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.40f),
+                topLeft = Offset(0f, centerY - barHeight / 2f),
+                size = Size(size.width * bufferedProgress, barHeight),
+                cornerRadius = CornerRadius(radius),
+            )
+
+            if (loopStartMs != null && durationMs > 0L) {
+                val startX = loopStartMs.toFloat() / durationMs.toFloat() * size.width
+                val endX = (loopEndMs ?: durationMs).toFloat() / durationMs.toFloat() * size.width
+                drawRoundRect(
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+                    topLeft = Offset(startX, centerY - barHeight),
+                    size = Size((endX - startX).coerceAtLeast(0f), barHeight * 2f),
+                    cornerRadius = CornerRadius(radius),
+                )
+            }
+
+            val playedWidth = size.width * progress
+            drawRoundRect(
+                brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
+                topLeft = Offset(0f, centerY - barHeight / 2f),
+                size = Size(playedWidth, barHeight),
+                cornerRadius = CornerRadius(radius),
+            )
+            drawCircle(
+                color = Color.White,
+                radius = if (isDragging) 7.dp.toPx() else 5.dp.toPx(),
+                center = Offset(playedWidth.coerceIn(0f, size.width), centerY),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(formatDuration(positionMs), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+            Text(formatDuration(durationMs), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueBottomSheet(
+    queue: List<BexMediaItem>,
+    currentIndex: Int,
+    onPlay: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text("Playback Queue", style = MaterialTheme.typography.headlineMedium)
+            Text("\${queue.size} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(12.dp))
+            if (queue.isEmpty()) {
+                Text("Queue is empty.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(390.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(queue) { index, item ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (index == currentIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().clickable { onPlay(index) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "\${index + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                                IconButton(onClick = { onRemove(index) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove from queue")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedBottomSheet(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text("Playback Speed", style = MaterialTheme.typography.headlineMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            speeds.chunked(5).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { speed ->
+                        FilterChip(
+                            selected = currentSpeed == speed,
+                            onClick = { onSelectSpeed(speed) },
+                            label = { Text("\${speed}×") },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerBottomSheet(
+    remainingSeconds: Int?,
+    onSetMinutes: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = listOf(5, 10, 15, 20, 30, 45, 60, 90)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text("Sleep Timer", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                remainingSeconds?.let { "Stops playback in \${it / 60}:\${(it % 60).toString().padStart(2, '0')}" } ?: "Pause playback automatically after",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { mins ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSetMinutes(mins); onDismiss() },
+                        label = { Text("\${mins}m") },
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = { onSetMinutes(null); onDismiss() },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                Text("Cancel Timer")
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+    }
+}
