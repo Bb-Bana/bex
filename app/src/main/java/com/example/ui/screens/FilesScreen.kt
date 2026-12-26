@@ -1061,3 +1061,139 @@ private fun FileGridCard(
                         modifier = Modifier.size(28.dp),
                     )
                 }
+                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "More actions", modifier = Modifier.size(18.dp))
+                    }
+                    FileContextMenu(
+                        expanded = menuExpanded,
+                        node = node,
+                        isStarred = isStarred,
+                        onDismiss = { menuExpanded = false },
+                        onOpen = onTap,
+                        onEdit = onEdit,
+                        onRename = onRename,
+                        onCopy = onCopy,
+                        onMove = onMove,
+                        onCompress = onCompress,
+                        onExtract = onExtract,
+                        onInspect = onInspect,
+                        onShare = onShare,
+                        onToggleStar = onToggleStar,
+                        onRestore = onRestore,
+                        onDelete = onDelete,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                node.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (node.isDirectory) "Folder" else formatBytes(node.sizeBytes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FileContextMenu(
+    expanded: Boolean,
+    node: BexFileNode,
+    isStarred: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onRename: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onCompress: () -> Unit,
+    onExtract: () -> Unit,
+    onInspect: () -> Unit,
+    onShare: () -> Unit,
+    onToggleStar: () -> Unit,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (node.isTrashed) {
+            DropdownMenuItem(
+                text = { Text("Restore to Downloads") },
+                leadingIcon = { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null) },
+                onClick = { onDismiss(); onRestore() },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete Permanently", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { onDismiss(); onDelete() },
+            )
+            return@DropdownMenu
+        }
+        DropdownMenuItem(
+            text = { Text(if (node.isDirectory) "Open Folder" else "Open / Play") },
+            leadingIcon = { Icon(if (node.isDirectory) Icons.Rounded.FolderOpen else Icons.Rounded.PlayArrow, contentDescription = null) },
+            onClick = { onDismiss(); onOpen() },
+        )
+        if (BexFileRepository.isTextEditable(node)) {
+            DropdownMenuItem(
+                text = { Text("Edit Text / Code") },
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                onClick = { onDismiss(); onEdit() },
+            )
+        }
+        if (node.extension == "zip") {
+            DropdownMenuItem(
+                text = { Text("Extract ZIP Here") },
+                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                onClick = { onDismiss(); onExtract() },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(if (isStarred) "Unstar" else "Star Item") },
+            leadingIcon = { Icon(if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline, contentDescription = null) },
+            onClick = { onDismiss(); onToggleStar() },
+        )
+        DropdownMenuItem(
+            text = { Text("Rename") },
+            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
+            onClick = { onDismiss(); onRename() },
+        )
+        DropdownMenuItem(
+            text = { Text("Copy") },
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+            onClick = { onDismiss(); onCopy() },
+        )
+        DropdownMenuItem(
+            text = { Text("Move") },
+            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+            onClick = { onDismiss(); onMove() },
+        )
+        DropdownMenuItem(
+            text = { Text("Compress to ZIP") },
+            leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+            onClick = { onDismiss(); onCompress() },
+        )
+        if (!node.isDirectory) {
+            DropdownMenuItem(
+                text = { Text("Share") },
+                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                onClick = { onDismiss(); onShare() },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Inspector & Checksums") },
+            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+            onClick = { onDismiss(); onInspect() },
+        )
+        DropdownMenuItem(
+            text = { Text(if (node.isSaf) "Delete" else "Move to Trash", color = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            onClick = { onDismiss(); onDelete() },
+        )
+    }
+}
