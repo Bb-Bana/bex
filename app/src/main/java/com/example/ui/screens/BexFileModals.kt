@@ -124,7 +124,7 @@ fun TextEditorDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "$lineCount lines • $wordCount words • \${state.content.length} chars",
+                            text = "$lineCount lines • $wordCount words • ${state.content.length} chars",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -232,7 +232,7 @@ fun ImageViewerDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "\${formatBytes(node.sizeBytes)} • Pinch to zoom (\${String.format("%.1fx", scale)})",
+                        text = "${formatBytes(node.sizeBytes)} • Pinch to zoom (${String.format("%.1fx", scale)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -268,7 +268,7 @@ fun ZipInspectorDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(node.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "\${entries.size} entries • \${formatBytes(totalUncompressed)} uncompressed",
+                            "${entries.size} entries • ${formatBytes(totalUncompressed)} uncompressed",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -367,21 +367,21 @@ fun FileInspectorDialog(
 
                 InspectorRow("Name", info.node.name)
                 InspectorRow("Type", info.node.mimeType)
-                InspectorRow("Size", if (info.node.isDirectory) "Directory (\${info.node.childCount} items)" else "\${formatBytes(info.node.sizeBytes)} (\${info.node.sizeBytes} bytes)")
+                InspectorRow("Size", if (info.node.isDirectory) "Directory (${info.node.childCount} items)" else "${formatBytes(info.node.sizeBytes)} (${info.node.sizeBytes} bytes)")
                 InspectorRow("Modified", formatShortDate(info.node.lastModified))
                 InspectorRow("Location", if (info.node.isSaf) "Mounted SAF Folder" else info.node.pathOrUri)
 
                 if (info.width != null && info.height != null) {
-                    InspectorRow("Resolution", "\${info.width} × \${info.height} px")
+                    InspectorRow("Resolution", "${info.width} × ${info.height} px")
                 }
                 if (info.durationMs != null && info.durationMs > 0L) {
                     InspectorRow("Duration", formatDuration(info.durationMs))
                 }
                 if (info.bitrateKbps != null && info.bitrateKbps > 0) {
-                    InspectorRow("Bitrate", "\${info.bitrateKbps} kbps")
+                    InspectorRow("Bitrate", "${info.bitrateKbps} kbps")
                 }
                 if (!info.frameRate.isNullOrBlank()) {
-                    InspectorRow("Frame rate", "\${info.frameRate} fps")
+                    InspectorRow("Frame rate", "${info.frameRate} fps")
                 }
                 if (!info.artist.isNullOrBlank()) {
                     InspectorRow("Artist", info.artist)
