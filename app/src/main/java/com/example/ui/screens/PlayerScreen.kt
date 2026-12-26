@@ -129,6 +129,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
+import coil.compose.AsyncImage
 import com.example.data.db.BookmarkEntity
 import com.example.data.db.PlaylistEntity
 import com.example.data.model.AspectMode
@@ -949,6 +950,19 @@ private fun SleekAudioDeckSurface(
                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
+                // Use embedded media artwork when Android exposes it; keep the vinyl fallback underneath.
+                if (!item.artworkUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.artworkUri,
+                        contentDescription = "${item.title} album artwork",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(174.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                    )
+                }
+
                 // Vinyl grooves
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     for (ring in 1..16) {
