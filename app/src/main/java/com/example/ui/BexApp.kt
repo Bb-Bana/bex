@@ -438,3 +438,210 @@ fun BexApp(viewModel: BexViewModel) {
                             },
                             onDeleteStreamBookmark = { viewModel.deleteStreamBookmark(it) },
                             onCreatePlaylist = { viewModel.createPlaylist(it) },
+                            onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                            onPlayPlaylist = { entries ->
+                                val items = entries.map { e ->
+                                    BexMediaItem(
+                                        uri = e.uri,
+                                        title = e.title,
+                                        subtitle = e.subtitle,
+                                        kind = runCatching { MediaKind.valueOf(e.kind) }.getOrDefault(MediaKind.VIDEO),
+                                        mimeType = e.mimeType,
+                                        durationMs = e.durationMs,
+                                        sizeBytes = e.sizeBytes,
+                                        isRemoteStream = e.isRemoteStream,
+                                    )
+                                }
+                                if (items.isNotEmpty()) {
+                                    viewModel.playerController.playItem(items.first(), items, settings.resumePlayback, openOverlay = true)
+                                }
+                            },
+                            onJumpBookmark = { bm ->
+                                val item = BexMediaItem(bm.mediaUri, bm.mediaTitle, "Bookmarked moment", MediaKind.VIDEO)
+                                viewModel.playerController.playItem(item, listOf(item), resumeIfAvailable = false, openOverlay = true)
+                                viewModel.playerController.seekTo(bm.positionMs)
+                            },
+                            onDeleteBookmark = { viewModel.deleteBookmark(it) },
+                            onOpenTrash = {
+                                viewModel.openTrashRoot(false)
+                                viewModel.selectTab(BexTab.FILES)
+                            },
+                            onSetDarkTheme = { viewModel.setDarkTheme(it) },
+                            onSetShowHidden = { viewModel.setShowHiddenFiles(it) },
+                            onSetResumePlayback = { viewModel.setResumePlayback(it) },
+                            onSetGestures = { viewModel.setGestureControls(it) },
+                            onSetSubtitleSize = { viewModel.setSubtitleFontSize(it) },
+                        )
+                    }
+
+                    // Mini-player anchored on wide screens
+                    if (isWideScreen && !playerState.isInPipMode && !playerState.isFullscreenOverlayVisible && playerState.currentItem != null && activeTab != BexTab.PLAYER) {
+                        BexMiniPlayerBar(
+                            playerState = playerState,
+                            onTogglePlay = { viewModel.playerController.togglePlayPause() },
+                            onNext = { viewModel.playerController.next() },
+                            onExpand = { viewModel.playerController.setOverlayVisible(true) },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Fullscreen Player Overlay (supports PiP cleanly)
+        AnimatedVisibility(
+            visible = playerState.isFullscreenOverlayVisible && playerState.currentItem != null,
+            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+        ) {
+            PlayerScreen(
+                exoPlayer = viewModel.playerController.exoPlayer,
+                playerState = playerState,
+                eqState = eqState,
+                isFavorite = favorites.any { it.uri == playerState.currentItem?.uri },
+                gestureControlsEnabled = settings.gestureControls,
+                subtitleFontSizeSp = settings.subtitleFontSizeSp,
+                bookmarks = bookmarks,
+                playlists = playlists,
+                isOverlayMode = true,
+                onCollapse = { viewModel.playerController.setOverlayVisible(false) },
+                onTogglePlay = { viewModel.playerController.togglePlayPause() },
+                onSeekTo = { viewModel.playerController.seekTo(it) },
+                onSeekBy = { viewModel.playerController.seekBy(it) },
+                onNext = { viewModel.playerController.next() },
+                onPrevious = { viewModel.playerController.previous() },
+                onSetSpeed = { viewModel.playerController.setSpeed(it) },
+                onCycleRepeat = { viewModel.playerController.cycleRepeatMode() },
+                onToggleShuffle = { viewModel.playerController.toggleShuffle() },
+                onCycleAspect = { viewModel.playerController.cycleAspectMode() },
+                onToggleLock = { viewModel.playerController.toggleControlsLock() },
+                onToggleAudioOnly = { viewModel.playerController.toggleAudioOnlyMode() },
+                onSetAbLoop = { viewModel.playerController.setAbLoopPoint() },
+                onSetSleepTimer = { viewModel.playerController.setSleepTimer(it) },
+                onPickSubtitle = { subtitlePicker.launch(arrayOf("*/*")) },
+                onToggleSubtitles = { viewModel.playerController.toggleSubtitles() },
+                onAdjustSubtitleOffset = { viewModel.playerController.adjustSubtitleOffset(it) },
+                onResetSubtitleOffset = { viewModel.playerController.resetSubtitleOffset() },
+                onEnterPip = enterPip,
+                onDownloadCurrent = { viewModel.downloadCurrentStream() },
+                onToggleFavorite = { playerState.currentItem?.let { viewModel.toggleFavoriteMedia(it) } },
+                onPlayQueueIndex = { viewModel.playerController.playQueueIndex(it) },
+                onRemoveQueueIndex = { viewModel.playerController.removeFromQueue(it) },
+                onAddBookmark = { viewModel.addBookmarkAtCurrentPosition(it) },
+                onDeleteBookmark = { viewModel.deleteBookmark(it) },
+                onAddToPlaylist = { viewModel.addCurrentToPlaylist(it) },
+                onCreatePlaylist = { viewModel.createPlaylist(it) },
+                onSetEqEnabled = { viewModel.playerController.setEqEnabled(it) },
+                onSetEqBand = { idx, level -> viewModel.playerController.setEqBand(idx, level) },
+                onApplyEqPreset = { viewModel.playerController.applyEqPreset(it) },
+                onSetBassBoost = { viewModel.playerController.setBassBoost(it) },
+                onSetVirtualizer = { viewModel.playerController.setVirtualizer(it) },
+                onPickGallery = {
+                    galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+                onOpenMediaFile = { openMediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) },
+                onOpenStreamDialog = { showStreamDialog = true },
+                onOpenDownloadsTab = {
+                    viewModel.playerController.setOverlayVisible(false)
+                    viewModel.selectTab(BexTab.DOWNLOADS)
+                },
+                onDismissError = { viewModel.playerController.dismissError() },
+                modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            )
+        }
+    }
+
+    // Global Modals
+    editorState?.let { state ->
+        TextEditorDialog(
+            state = state,
+            onContentChange = { viewModel.updateEditorContent(it) },
+            onSave = { viewModel.saveEditorContent() },
+            onClose = { viewModel.closeTextEditor() },
+        )
+    }
+
+    imageViewerNode?.let { node ->
+        ImageViewerDialog(
+            node = node,
+            onInspect = {
+                viewModel.closeImageViewer()
+                viewModel.inspectNode(node)
+            },
+            onClose = { viewModel.closeImageViewer() },
+        )
+    }
+
+    zipPreview?.let { (node, entries) ->
+        ZipInspectorDialog(
+            node = node,
+            entries = entries,
+            onExtract = { viewModel.extractZip(node, false) },
+            onClose = { viewModel.closeZipInspector() },
+        )
+    }
+
+    inspectorInfo?.let { info ->
+        FileInspectorDialog(
+            info = info,
+            onCopyHash = { viewModel.emitMessage(it) },
+            onClose = { viewModel.closeInspector() },
+        )
+    }
+
+    if (showStreamDialog) {
+        StreamUrlDialog(
+            onPlay = { url, title ->
+                showStreamDialog = false
+                viewModel.playStreamUrl(url, title)
+            },
+            onDismiss = { showStreamDialog = false },
+        )
+    }
+
+    // One-time welcome shown only on the first app launch for this installation.
+    if (showWelcome) {
+        AlertDialog(
+            onDismissRequest = {
+                welcomePreferences.edit().putBoolean("welcome_shown", true).apply()
+                showWelcome = false
+            },
+            title = {
+                Text(
+                    text = "Welcome to Bex",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            },
+            text = {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Bruce loves Shani ❤️",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text("Your media player and file studio is ready. Enjoy exploring Bex!")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        welcomePreferences.edit().putBoolean("welcome_shown", true).apply()
+                        showWelcome = false
+                    },
+                ) {
+                    Text("Let's go")
+                }
+            },
+        )
+    }
+}
+
+private fun tabIcon(tab: BexTab, selected: Boolean) = when (tab) {
+    BexTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
+    BexTab.PLAYER -> if (selected) Icons.Rounded.PlayCircle else Icons.Outlined.PlayCircle
+    BexTab.DOWNLOADS -> if (selected) Icons.Rounded.Download else Icons.Outlined.Download
+    BexTab.FILES -> if (selected) Icons.Rounded.Folder else Icons.Outlined.Folder
+    BexTab.TOOLS -> if (selected) Icons.Rounded.Build else Icons.Outlined.Build
+}
