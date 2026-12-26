@@ -443,3 +443,100 @@ class BexDownloadRepository(
             "$candidate.$ext"
         }
     }
+
+    private fun guessFileNameFromUrl(url: String, kind: MediaKind): String {
+        val seg = Uri.parse(url).lastPathSegment?.substringBefore('?')?.trim().orEmpty()
+        val clean = sanitize(seg)
+        return if (clean.isNotBlank() && clean.contains('.')) {
+            clean
+        } else {
+            val ext = if (kind == MediaKind.AUDIO) "mp3" else "mp4"
+            "${clean.ifBlank { "bex_media_${System.currentTimeMillis() % 100000}" }}.$ext"
+        }
+    }
+
+    private fun inferKindFromUrl(url: String): MediaKind {
+        val lower = url.substringBefore('?').lowercase(Locale.ROOT)
+        return when {
+            lower.endsWith(".mp3") || lower.endsWith(".flac") || lower.endsWith(".m4a") ||
+                lower.endsWith(".ogg") || lower.endsWith(".wav") || lower.endsWith(".opus") ||
+                lower.endsWith(".aac") -> MediaKind.AUDIO
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") ||
+                lower.endsWith(".webp") || lower.endsWith(".gif") -> MediaKind.IMAGE
+            else -> MediaKind.VIDEO
+        }
+    }
+
+    private fun sanitize(raw: String): String {
+        return raw.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    }
+
+    private fun uniqueFile(dir: File, desiredName: String): File {
+        var candidate = File(dir, desiredName)
+        if (!candidate.exists()) return candidate
+        val dot = desiredName.lastIndexOf('.')
+        val base = if (dot > 0) desiredName.substring(0, dot) else desiredName
+        val ext = if (dot > 0) desiredName.substring(dot) else ""
+        var count = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "${base}_(${count})${ext}")
+            count++
+        }
+        return candidate
+    }
+
+    companion object {
+        // Real, open-license Creative Commons / public domain direct downloads ready to test immediately
+        val featuredOpenDownloads: List<DownloadSourceItem> = listOf(
+            DownloadSourceItem(
+                id = "cc_bbb_hd",
+                title = "Big Buck Bunny (HD)",
+                creator = "Blender Foundation • CC BY 3.0",
+                sourceLabel = "Open Cinema",
+                kind = MediaKind.VIDEO,
+                downloadUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                formatBadge = "MP4",
+                durationText = "9:56",
+            ),
+            DownloadSourceItem(
+                id = "cc_sintel",
+                title = "Sintel",
+                creator = "Blender Foundation • CC BY 3.0",
+                sourceLabel = "Open Cinema",
+                kind = MediaKind.VIDEO,
+                downloadUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+                formatBadge = "MP4",
+                durationText = "14:48",
+            ),
+            DownloadSourceItem(
+                id = "cc_tos",
+                title = "Tears of Steel",
+                creator = "Blender Foundation • CC BY 3.0",
+                sourceLabel = "Open Cinema",
+                kind = MediaKind.VIDEO,
+                downloadUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+                formatBadge = "MP4",
+                durationText = "12:14",
+            ),
+            DownloadSourceItem(
+                id = "cc_bbb_lite",
+                title = "Big Buck Bunny (Compact)",
+                creator = "Open Sample • Low Data",
+                sourceLabel = "Open Cinema",
+                kind = MediaKind.VIDEO,
+                downloadUrl = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4",
+                formatBadge = "MP4",
+                durationText = "9:56",
+            ),
+            DownloadSourceItem(
+                id = "cc_exo_audio",
+                title = "Studio Audio Test Track",
+                creator = "ExoPlayer Open Media Sample",
+                sourceLabel = "Open Music",
+                kind = MediaKind.AUDIO,
+                downloadUrl = "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3",
+                formatBadge = "MP3",
+            ),
+        )
+    }
+}
