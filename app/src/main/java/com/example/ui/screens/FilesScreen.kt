@@ -441,3 +441,223 @@ fun FilesScreen(
                 onEditTextNode = onEditTextNode,
                 onShareNodes = onShareNodes,
                 onToggleFavoriteFile = onToggleFavoriteFile,
+                onEditTextNode = onEditTextNode,
+                onShareNodes = onShareNodes,
+                onToggleFavoriteFile = onToggleFavoriteFile,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilePaneView(
+    pane: FilesPaneState,
+    isSecondary: Boolean,
+    gridView: Boolean,
+    mountedRoots: List<MountedRootEntity>,
+    favorites: List<FavoriteEntity>,
+    showPasteHere: Boolean,
+    onOpenWorkspaceRoot: () -> Unit,
+    onOpenTrashRoot: () -> Unit,
+    onOpenMountedRoot: (MountedRootEntity) -> Unit,
+    onUnmountRoot: (String) -> Unit,
+    onNavigateBreadcrumb: (BreadcrumbSegment) -> Unit,
+    onNavigateUp: () -> Unit,
+    onRefresh: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onCategoryChange: (FileCategory) -> Unit,
+    onSortChange: (SortOption) -> Unit,
+    onTapNode: (BexFileNode) -> Unit,
+    onLongPressNode: (BexFileNode) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onCreateFile: (String) -> Unit,
+    onImportFiles: () -> Unit,
+    onRenameNode: (BexFileNode, String) -> Unit,
+    onDeleteNodes: (List<BexFileNode>, Boolean) -> Unit,
+    onRestoreNode: (BexFileNode) -> Unit,
+    onEmptyTrash: () -> Unit,
+    onCopyToClipboard: (List<BexFileNode>, Boolean) -> Unit,
+    onPasteHere: () -> Unit,
+    onCompressNodes: (List<BexFileNode>, String) -> Unit,
+    onExtractZip: (BexFileNode) -> Unit,
+    onInspectNode: (BexFileNode) -> Unit,
+    onEditTextNode: (BexFileNode) -> Unit,
+    onShareNodes: (List<BexFileNode>) -> Unit,
+    onToggleFavoriteFile: (BexFileNode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showSearch by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<BexFileNode?>(null) }
+    var compressTargets by remember { mutableStateOf<List<BexFileNode>?>(null) }
+
+    val selectedNodes = remember(pane.items, pane.selectedIds) {
+        pane.items.filter { it.id in pane.selectedIds }
+    }
+
+    Column(modifier = modifier) {
+        // Root Switcher Chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = pane.rootType == StorageRootType.WORKSPACE,
+                onClick = onOpenWorkspaceRoot,
+                label = { Text("Workspace") },
+                leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            )
+            mountedRoots.forEach { root ->
+                FilterChip(
+                    selected = pane.rootType == StorageRootType.SAF_TREE && pane.breadcrumbs.firstOrNull()?.pathOrUri == root.treeUri,
+                    onClick = { onOpenMountedRoot(root) },
+                    label = { Text(root.displayName, maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Unmount \${root.displayName}",
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { onUnmountRoot(root.treeUri) },
+                        )
+                    },
+                )
+            }
+            FilterChip(
+                selected = pane.rootType == StorageRootType.TRASH,
+                onClick = onOpenTrashRoot,
+                label = { Text("Trash") },
+                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            )
+        }
+
+        // Breadcrumb + Pane Action Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (pane.breadcrumbs.size > 1) {
+                IconButton(onClick = onNavigateUp) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Parent folder", modifier = Modifier.size(20.dp))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                pane.breadcrumbs.forEachIndexed { idx, seg ->
+                    Text(
+                        text = seg.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (idx == pane.breadcrumbs.lastIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onNavigateBreadcrumb(seg) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                    )
+                    if (idx < pane.breadcrumbs.lastIndex) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (showPasteHere && !pane.isSaf && pane.rootType != StorageRootType.TRASH) {
+                IconButton(onClick = onPasteHere) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste into pane", tint = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            IconButton(onClick = { showSearch = !showSearch }) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search folder", modifier = Modifier.size(20.dp))
+            }
+            Box {
+                IconButton(onClick = { showSortMenu = true }) {
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort files", modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    SortOption.entries.forEach { opt ->
+                        DropdownMenuItem(
+                            text = { Text(opt.label) },
+                            onClick = {
+                                onSortChange(opt)
+                                showSortMenu = false
+                            },
+                            trailingIcon = {
+                                if (pane.sortOption == opt) Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            },
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onRefresh) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(20.dp))
+            }
+        }
+
+        // Quick Search Input
+        AnimatedVisibility(visible = showSearch) {
+            OutlinedTextField(
+                value = pane.searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("Filter in this folder…") },
+                singleLine = true,
+                trailingIcon = {
+                    if (pane.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("files_search_input"),
+            )
+        }
+
+        // Quick Create / Import Toolbar OR Multi-Select Action Bar
+        if (selectedNodes.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClearSelection) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+                    }
+                    Text("\${selectedNodes.size} selected", style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = onSelectAll) {
+                        Icon(Icons.Rounded.SelectAll, contentDescription = "Select all")
+                    }
+                    IconButton(onClick = { onCopyToClipboard(selectedNodes, false) }) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
+                    }
+                    IconButton(onClick = { onCopyToClipboard(selectedNodes, true) }) {
+                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move")
+                    }
+                    IconButton(onClick = { compressTargets = selectedNodes }) {
