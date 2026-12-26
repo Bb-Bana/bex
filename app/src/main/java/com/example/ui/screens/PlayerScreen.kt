@@ -658,3 +658,192 @@ fun PlayerScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    TransportButton(
+                                        icon = Icons.Rounded.Replay10,
+                                        label = "−10s",
+                                        onClick = { bumpInteraction(); onSeekBy(-10_000L) },
+                                    )
+                                    TransportButton(
+                                        icon = Icons.Rounded.SkipPrevious,
+                                        label = "Previous",
+                                        onClick = { bumpInteraction(); onPrevious() },
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                                                )
+                                            )
+                                            .clickable {
+                                                bumpInteraction()
+                                                onTogglePlay()
+                                            }
+                                            .testTag("player_play_pause_button"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                    TransportButton(
+                                        icon = Icons.Rounded.SkipNext,
+                                        label = "Next",
+                                        onClick = { bumpInteraction(); onNext() },
+                                    )
+                                    TransportButton(
+                                        icon = Icons.Rounded.Forward10,
+                                        label = "+10s",
+                                        onClick = { bumpInteraction(); onSeekBy(10_000L) },
+                                    )
+                                }
+                            }
+
+                            // Time, speed, repeat and shuffle row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "\${formatDuration(playerState.positionMs)} / \${formatDuration(playerState.durationMs)}",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    GlassTextChip(
+                                        text = "\${playerState.playbackSpeed}×",
+                                        onClick = { showSpeedSheet = true; bumpInteraction() },
+                                        icon = Icons.Rounded.Speed,
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    GlassIconButton(onClick = { bumpInteraction(); onCycleRepeat() }) {
+                                        Icon(
+                                            if (playerState.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                            contentDescription = "Repeat mode",
+                                            tint = if (playerState.repeatMode > 0) MaterialTheme.colorScheme.secondary else Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    GlassIconButton(onClick = { bumpInteraction(); onToggleShuffle() }) {
+                                        Icon(
+                                            Icons.Rounded.Shuffle,
+                                            contentDescription = "Shuffle",
+                                            tint = if (playerState.shuffleEnabled) MaterialTheme.colorScheme.secondary else Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Secondary tools row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PlayerToolChip("Queue", Icons.Rounded.QueueMusic) { showQueueSheet = true; bumpInteraction() }
+                                PlayerToolChip("Equalizer", Icons.Rounded.Equalizer) { showEqSheet = true; bumpInteraction() }
+                                PlayerToolChip("Subtitles", Icons.Rounded.Subtitles) {
+                                    bumpInteraction()
+                                    onPickSubtitle()
+                                }
+                                PlayerToolChip("A-B Loop", Icons.Rounded.Sync) { bumpInteraction(); onSetAbLoop() }
+                                PlayerToolChip("Sleep", Icons.Rounded.Bedtime) { showSleepSheet = true; bumpInteraction() }
+                                PlayerToolChip("Bookmark", Icons.Rounded.BookmarkAdd) { showBookmarkDialog = true; bumpInteraction() }
+                                PlayerToolChip("Playlist", Icons.Rounded.PlaylistAdd) { showPlaylistSheet = true; bumpInteraction() }
+                                PlayerToolChip(
+                                    text = if (playerState.audioOnlyMode) "Video" else "Audio",
+                                    icon = if (playerState.audioOnlyMode) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
+                                    onClick = { bumpInteraction(); onToggleAudioOnly() },
+                                )
+                                if (!isAudioView) {
+                                    PlayerToolChip("Aspect", Icons.Rounded.AspectRatio) { bumpInteraction(); onCycleAspect() }
+                                }
+                                if (playerState.subtitleName != null) {
+                                    PlayerToolChip(
+                                        "Sync",
+                                        Icons.Rounded.Subtitles,
+                                    ) {
+                                        showSubSyncSheet = true
+                                        bumpInteraction()
+                                    }
+                                    PlayerToolChip(
+                                        if (playerState.subtitlesEnabled) "Subs On" else "Subs Off",
+                                        Icons.Rounded.Subtitles,
+                                    ) {
+                                        bumpInteraction()
+                                        onToggleSubtitles()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Locked controls: tiny unlock affordance only
+                        GlassIconButton(
+                            onClick = onToggleLock,
+                            modifier = Modifier.align(Alignment.End).testTag("player_unlock_button"),
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = "Unlock controls", tint = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bottom sheets
+    if (showQueueSheet) {
+        QueueBottomSheet(
+            queue = playerState.queue,
+            currentIndex = playerState.currentIndex,
+            onPlay = {
+                onPlayQueueIndex(it)
+                showQueueSheet = false
+            },
+            onRemove = onRemoveQueueIndex,
+            onDismiss = { showQueueSheet = false },
+        )
+    }
+
+    if (showEqSheet) {
+        EqualizerBottomSheet(
+            state = eqState,
+            onSetEnabled = onSetEqEnabled,
+            onSetBand = onSetEqBand,
+            onApplyPreset = onApplyEqPreset,
+            onSetBassBoost = onSetBassBoost,
+            onSetVirtualizer = onSetVirtualizer,
+            onDismiss = { showEqSheet = false },
+        )
+    }
+
+    if (showSpeedSheet) {
+        SpeedBottomSheet(
+            currentSpeed = playerState.playbackSpeed,
+            onSelectSpeed = {
+                onSetSpeed(it)
+                showSpeedSheet = false
+            },
+            onDismiss = { showSpeedSheet = false },
+        )
+    }
+
+    if (showSleepSheet) {
+        SleepTimerBottomSheet(
+            remainingSeconds = playerState.sleepTimerRemainingSec,
+            onSetMinutes = onSetSleepTimer,
+            onDismiss = { showSleepSheet = false },
+        )
+    }
