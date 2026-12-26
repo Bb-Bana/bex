@@ -144,7 +144,7 @@ class BexFileRepository(private val context: Context) {
             if (isSaf) {
                 val parent = DocumentFile.fromTreeUri(context, Uri.parse(parentPathOrUri))
                     ?: throw IllegalStateException("Cannot access folder")
-                val mime = guessMimeType(safeName)
+                val mime = BexFileRepository.guessMimeType(safeName)
                 val created = parent.createFile(mime, safeName)
                     ?: throw IllegalStateException("Could not create file")
                 context.contentResolver.openOutputStream(created.uri)?.use { out ->
@@ -436,6 +436,8 @@ class BexFileRepository(private val context: Context) {
             }
         }
 
+    suspend fun inspectFile(node: BexFileNode): FileInspectorInfo = withContext(Dispatchers.IO) {
+        var width: Int? = null
         var height: Int? = null
         var durationMs: Long? = null
         var bitrateKbps: Int? = null
@@ -614,7 +616,7 @@ class BexFileRepository(private val context: Context) {
 
     fun uriToMediaItem(uri: Uri): BexMediaItem {
         val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Media Item"
-        val mime = context.contentResolver.getType(uri) ?: guessMimeType(name)
+        val mime = context.contentResolver.getType(uri) ?: BexFileRepository.guessMimeType(name)
         val size = queryFileSize(uri)
         val kind = when {
             mime.startsWith("audio/") -> MediaKind.AUDIO
@@ -681,7 +683,7 @@ class BexFileRepository(private val context: Context) {
     private fun File.toNode(isTrashed: Boolean = false): BexFileNode {
         val displayName = if (isTrashed) name.substringAfter("__", name) else name
         val ext = if (isDirectory) "" else displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val mime = if (isDirectory) "resource/folder" else guessMimeType(displayName)
+        val mime = if (isDirectory) "resource/folder" else BexFileRepository.guessMimeType(displayName)
         return BexFileNode(
             id = absolutePath,
             name = displayName,
@@ -703,7 +705,7 @@ class BexFileRepository(private val context: Context) {
     private fun DocumentFile.toNode(): BexFileNode {
         val displayName = name ?: "Unnamed"
         val ext = if (isDirectory) "" else displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val mime = if (isDirectory) "resource/folder" else (type ?: guessMimeType(displayName))
+        val mime = if (isDirectory) "resource/folder" else (type ?: BexFileRepository.guessMimeType(displayName))
         return BexFileNode(
             id = uri.toString(),
             name = displayName,
