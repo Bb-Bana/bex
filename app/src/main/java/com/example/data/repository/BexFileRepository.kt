@@ -218,3 +218,221 @@ class BexFileRepository(private val context: Context) {
             } else {
                 val src = File(node.pathOrUri)
                 if (!src.exists()) throw IllegalStateException("File not found")
+                val targetName = "${System.currentTimeMillis()}__${src.name}"
+                val dst = File(trashRoot, targetName)
+                if (!src.renameTo(dst)) {
+                    src.copyRecursively(dst, overwrite = true)
+                    src.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    suspend fun deletePermanently(node: BexFileNode): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (node.isSaf) {
+                val doc = DocumentFile.fromSingleUri(context, Uri.parse(node.pathOrUri))
+                    ?: throw IllegalStateException("Item unavailable")
+                if (!doc.delete()) throw IllegalStateException("Could not delete item")
+            } else {
+                val f = File(node.pathOrUri)
+                if (f.exists() && !f.deleteRecursively()) {
+                    throw IllegalStateException("Could not delete item")
+                }
+            }
+        }
+    }
+
+    suspend fun restoreFromTrash(node: BexFileNode): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val src = File(node.pathOrUri)
+            val cleanName = src.name.substringAfter("__", src.name)
+            val restoreDir = File(workspaceRoot, "Downloads").apply { mkdirs() }
+            val dst = uniqueFile(restoreDir, cleanName)
+            if (!src.renameTo(dst)) {
+                src.copyRecursively(dst, overwrite = true)
+                src.deleteRecursively()
+            }
+        }
+    }
+
+    suspend fun emptyTrash(): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val items = trashRoot.listFiles()?.toList().orEmpty()
+            var count = 0
+            items.forEach {
+                if (it.deleteRecursively()) count++
+            }
+            count
+        }
+    }
+
+    suspend fun copyOrMoveToWorkspace(
+        nodes: List<BexFileNode>,
+        destDirPath: String,
+        isMove: Boolean,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val destDir = File(destDirPath).apply { mkdirs() }
+            var count = 0
+            nodes.forEach { node ->
+                if (node.isSaf) {
+                    val uri = Uri.parse(node.pathOrUri)
+                    val dst = uniqueFile(destDir, node.name)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(dst).use { output -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Unable to read ${node.name}")
+                    if (isMove) {
+                        DocumentFile.fromSingleUri(context, uri)?.delete()
+                    }
+                    count++
+                } else {
+                    val src = File(node.pathOrUri)
+                    if (!src.exists()) return@forEach
+                    if (src.absolutePath == destDir.absolutePath ||
+                        (src.isDirectory && destDir.canonicalPath.startsWith(src.canonicalPath + File.separator))
+                    ) {
+                        throw IllegalStateException("Cannot copy folder into itself")
+                    }
+                    val dst = uniqueFile(destDir, src.name)
+                    if (isMove) {
+                        if (!src.renameTo(dst)) {
+                            src.copyRecursively(dst, overwrite = false)
+                            src.deleteRecursively()
+                        }
+                    } else {
+                        src.copyRecursively(dst, overwrite = false)
+                    }
+                    count++
+                }
+            }
+            count
+        }
+    }
+
+    suspend fun importUrisToWorkspace(uris: List<Uri>, destDirPath: String): Result<Int> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val destDir = File(destDirPath).apply { mkdirs() }
+                var count = 0
+                uris.forEach { uri ->
+                    val name = queryDisplayName(uri) ?: "imported_${System.currentTimeMillis()}"
+                    val dst = uniqueFile(destDir, sanitizeName(name))
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(dst).use { output -> input.copyTo(output) }
+                        count++
+                    }
+                }
+                count
+            }
+        }
+
+    suspend fun compressToZip(nodes: List<BexFileNode>, destDirPath: String, zipName: String): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanName = sanitizeName(zipName).let {
+                    if (it.endsWith(".zip", ignoreCase = true)) it else "${it}.zip"
+                }
+                val zipFile = uniqueFile(File(destDirPath).apply { mkdirs() }, cleanName)
+                ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
+                    nodes.forEach { node ->
+                        if (node.isSaf) {
+                            context.contentResolver.openInputStream(Uri.parse(node.pathOrUri))?.use { input ->
+                                zos.putNextEntry(ZipEntry(node.name))
+                                input.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        } else {
+                            val file = File(node.pathOrUri)
+                            if (file.exists()) {
+                                addFileToZip(zos, file, file.parentFile?.absolutePath ?: "")
+                            }
+                        }
+                    }
+                }
+                zipFile
+            }
+        }
+
+    private fun addFileToZip(zos: ZipOutputStream, file: File, basePath: String) {
+        val relative = file.absolutePath.removePrefix(basePath).trimStart(File.separatorChar)
+        if (file.isDirectory) {
+            val children = file.listFiles().orEmpty()
+            if (children.isEmpty()) {
+                zos.putNextEntry(ZipEntry("${relative}/"))
+                zos.closeEntry()
+            } else {
+                children.forEach { child -> addFileToZip(zos, child, basePath) }
+            }
+        } else {
+            zos.putNextEntry(ZipEntry(relative))
+            BufferedInputStream(FileInputStream(file)).use { it.copyTo(zos) }
+            zos.closeEntry()
+        }
+    }
+
+    suspend fun inspectZip(node: BexFileNode): Result<List<ZipEntryInfo>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val entries = mutableListOf<ZipEntryInfo>()
+                val input: InputStream = if (node.isSaf) {
+                    context.contentResolver.openInputStream(Uri.parse(node.pathOrUri))
+                        ?: throw IllegalStateException("Cannot open archive")
+                } else {
+                    FileInputStream(File(node.pathOrUri))
+                }
+                ZipInputStream(BufferedInputStream(input)).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        entries.add(
+                            ZipEntryInfo(
+                                name = entry.name,
+                                sizeBytes = entry.size.coerceAtLeast(0L),
+                                compressedSizeBytes = entry.compressedSize.coerceAtLeast(0L),
+                                isDirectory = entry.isDirectory,
+                            )
+                        )
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+                entries
+            }
+        }
+
+    suspend fun extractZip(node: BexFileNode, destParentDir: File = workspaceRoot): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val folderName = node.name.substringBeforeLast('.').ifBlank { "extracted" }
+                val targetDir = uniqueFile(destParentDir, sanitizeName(folderName)).apply { mkdirs() }
+                val canonicalTarget = targetDir.canonicalPath
+                val input: InputStream = if (node.isSaf) {
+                    context.contentResolver.openInputStream(Uri.parse(node.pathOrUri))
+                        ?: throw IllegalStateException("Cannot open archive")
+                } else {
+                    FileInputStream(File(node.pathOrUri))
+                }
+                ZipInputStream(BufferedInputStream(input)).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val outFile = File(targetDir, entry.name)
+                        // Prevent Zip Slip path traversal
+                        if (!outFile.canonicalPath.startsWith(canonicalTarget + File.separator)) {
+                            throw SecurityException("Blocked unsafe archive entry: ${entry.name}")
+                        }
+                        if (entry.isDirectory) {
+                            outFile.mkdirs()
+                        } else {
+                            outFile.parentFile?.mkdirs()
+                            BufferedOutputStream(FileOutputStream(outFile)).use { bos ->
+                                zis.copyTo(bos)
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+                targetDir
+            }
+        }
+
