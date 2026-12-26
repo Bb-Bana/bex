@@ -438,3 +438,223 @@ fun PlayerScreen(
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color.Black.copy(alpha = 0.68f))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = playerState.activeSubtitleText,
+                    color = Color.White,
+                    fontSize = subtitleFontSizeSp.sp,
+                    lineHeight = (subtitleFontSizeSp * 1.32f).sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        // Minimal Buffering Ring
+        if (playerState.isBuffering && !playerState.isInPipMode) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(46.dp).align(Alignment.Center),
+            )
+        }
+
+        // Frosted Gesture HUD Capsule
+        AnimatedVisibility(
+            visible = gestureHudText != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.72f),
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = when (hudIconType) {
+                            "brightness" -> Icons.Rounded.WbSunny
+                            "volume" -> Icons.Rounded.VolumeUp
+                            else -> Icons.Rounded.FastForward
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(gestureHudText.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+
+        // Error Card
+        playerState.errorMessage?.let { err ->
+            Surface(
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            ) {
+                Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(err, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    TextButton(onClick = onDismissError) { Text("Dismiss", color = Color.White) }
+                }
+            }
+        }
+
+        // Sleek Glassmorphic Overlay Controls
+        if (!playerState.isInPipMode) {
+            AnimatedVisibility(
+                visible = showControls || isAudioView,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(240)),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (isAudioView) {
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.28f),
+                                    0.6f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.65f),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.72f),
+                                    0.24f to Color.Transparent,
+                                    0.58f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.88f),
+                                )
+                            }
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Floating Top Chrome
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isOverlayMode) {
+                            GlassIconButton(
+                                onClick = onCollapse,
+                                modifier = Modifier.testTag("player_collapse_button"),
+                            ) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Minimize player", tint = Color.White)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = buildString {
+                                    append(item.subtitle.ifBlank { item.kind.name })
+                                    if (playerState.videoWidth > 0 && !isAudioView) {
+                                        append(" • \${playerState.videoWidth}×\${playerState.videoHeight}")
+                                    }
+                                },
+                                color = Color.White.copy(alpha = 0.70f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (item.isRemoteStream && item.uri.startsWith("http")) {
+                            GlassIconButton(
+                                onClick = {
+                                    bumpInteraction()
+                                    onDownloadCurrent()
+                                },
+                                modifier = Modifier.testTag("player_download_button"),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = "Download stream", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        GlassIconButton(
+                            onClick = {
+                                bumpInteraction()
+                                onToggleFavorite()
+                            },
+                            modifier = Modifier.testTag("player_favorite_button"),
+                        ) {
+                            Icon(
+                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favorite",
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        if (!isAudioView) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            GlassIconButton(
+                                onClick = onEnterPip,
+                                modifier = Modifier.testTag("player_pip_button"),
+                            ) {
+                                Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        GlassIconButton(
+                            onClick = {
+                                bumpInteraction()
+                                onToggleLock()
+                            },
+                            modifier = Modifier.testTag("player_lock_button"),
+                        ) {
+                            Icon(
+                                if (playerState.controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = "Lock controls",
+                                tint = if (playerState.controlsLocked) MaterialTheme.colorScheme.secondary else Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    // Bottom Frosted Console Deck
+                    if (!playerState.controlsLocked) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isOverlayMode) 10.dp else 72.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            // Precision Custom Canvas Scrubber
+                            PrecisionScrubberBar(
+                                positionMs = playerState.positionMs,
+                                bufferedPositionMs = playerState.bufferedPositionMs,
+                                durationMs = playerState.durationMs,
+                                loopStartMs = playerState.loopStartMs,
+                                loopEndMs = playerState.loopEndMs,
+                                onSeekTo = {
+                                    bumpInteraction()
+                                    onSeekTo(it)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_seek_slider"),
+                            )
+
+                            // Transport Orb Row
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
