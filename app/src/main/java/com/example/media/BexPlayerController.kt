@@ -1,0 +1,489 @@
+package com.example.media
+
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import com.example.data.model.AspectMode
+import com.example.data.model.BexMediaItem
+import com.example.data.model.EqPreset
+import com.example.data.model.EqualizerState
+import com.example.data.model.PlayerUiState
+import com.example.data.model.SubtitleCue
+import com.example.data.repository.BexMediaRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@OptIn(UnstableApi::class)
+class BexPlayerController(
+    private val context: Context,
+    private val mediaRepository: BexMediaRepository,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val audioEffects = BexAudioEffects()
+
+    private val _playerState = MutableStateFlow(PlayerUiState())
+    val playerState: StateFlow<PlayerUiState> = _playerState.asStateFlow()
+
+    private val _eqState = MutableStateFlow(EqualizerState())
+    val eqState: StateFlow<EqualizerState> = _eqState.asStateFlow()
+
+    private var subtitleCues: List<SubtitleCue> = emptyList()
+    private var progressJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var lastSavedAtMs: Long = 0L
+
+    val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .build()
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _playerState.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) startProgressLoop() else persistCurrentPosition()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val isBuffering = playbackState == Player.STATE_BUFFERING
+            val duration = exoPlayer.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
+            _playerState.update { it.copy(isBuffering = isBuffering, durationMs = duration) }
+            if (playbackState == Player.STATE_READY) {
+                attachAudioEffects()
+            }
+            if (playbackState == Player.STATE_ENDED) {
+                persistCurrentPosition()
+            }
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            _playerState.update { it.copy(audioSessionId = audioSessionId) }
+            attachAudioEffects()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val idx = exoPlayer.currentMediaItemIndex
+            val queue = _playerState.value.queue
+            val item = queue.getOrNull(idx)
+            if (item != null) {
+                _playerState.update {
+                    it.copy(
+                        currentItem = item,
+                        currentIndex = idx,
+                        durationMs = exoPlayer.duration.takeIf { d -> d > 0L } ?: item.durationMs,
+                        errorMessage = null,
+                        loopStartMs = null,
+                        loopEndMs = null,
+                    )
+                }
+                scope.launch { mediaRepository.recordPlayed(item, exoPlayer.currentPosition) }
+            }
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            _playerState.update {
+                it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height)
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _playerState.update {
+                it.copy(
+                    isBuffering = false,
+                    isPlaying = false,
+                    errorMessage = error.localizedMessage ?: "Unable to play this media stream",
+                )
+            }
+        }
+    }
+
+    init {
+        exoPlayer.addListener(listener)
+        startProgressLoop()
+    }
+
+    private fun attachAudioEffects() {
+        val sessionId = exoPlayer.audioSessionId
+        if (sessionId > 0) {
+            val updated = audioEffects.attach(sessionId, _eqState.value)
+            _eqState.value = updated
+        }
+    }
+
+    fun playItem(
+        item: BexMediaItem,
+        queue: List<BexMediaItem> = listOf(item),
+        resumeIfAvailable: Boolean = true,
+        openOverlay: Boolean = true,
+    ) {
+        val targetQueue = queue.ifEmpty { listOf(item) }
+        val index = targetQueue.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
+
+        subtitleCues = emptyList()
+        _playerState.update {
+            it.copy(
+                currentItem = item,
+                queue = targetQueue,
+                currentIndex = index,
+                positionMs = 0L,
+                durationMs = item.durationMs,
+                errorMessage = null,
+                loopStartMs = null,
+                loopEndMs = null,
+                subtitleName = null,
+                activeSubtitleText = null,
+                subtitleCueCount = 0,
+                isFullscreenOverlayVisible = openOverlay,
+            )
+        }
+
+        scope.launch {
+            val startPos = if (resumeIfAvailable) {
+                val saved = mediaRepository.getSavedPosition(item.uri)
+                if (saved > 3_000L && (item.durationMs == 0L || saved < item.durationMs - 5_000L)) saved else 0L
+            } else {
+                0L
+            }
+
+            val mediaItems = targetQueue.map { it.toMedia3Item() }
+            exoPlayer.setMediaItems(mediaItems, index, startPos)
+            exoPlayer.setPlaybackParameters(PlaybackParameters(_playerState.value.playbackSpeed))
+            exoPlayer.prepare()
+            exoPlayer.play()
+            mediaRepository.recordPlayed(item, startPos)
+        }
+    }
+
+    fun enqueue(item: BexMediaItem) {
+        val currentQueue = _playerState.value.queue
+        if (currentQueue.isEmpty()) {
+            playItem(item, listOf(item), openOverlay = false)
+            return
+        }
+        exoPlayer.addMediaItem(item.toMedia3Item())
+        _playerState.update { it.copy(queue = currentQueue + item) }
+    }
+
+    fun playQueueIndex(index: Int) {
+        val queue = _playerState.value.queue
+        if (index !in queue.indices) return
+        exoPlayer.seekToDefaultPosition(index)
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    fun removeFromQueue(index: Int) {
+        val queue = _playerState.value.queue
+        if (index !in queue.indices) return
+        val updated = queue.toMutableList().apply { removeAt(index) }
+        exoPlayer.removeMediaItem(index)
+        _playerState.update {
+            it.copy(
+                queue = updated,
+                currentIndex = exoPlayer.currentMediaItemIndex.coerceAtLeast(-1),
+                currentItem = updated.getOrNull(exoPlayer.currentMediaItemIndex),
+            )
+        }
+    }
+
+    fun togglePlayPause() {
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        } else {
+            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                exoPlayer.seekTo(0L)
+            }
+            exoPlayer.play()
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val clamped = positionMs.coerceIn(0L, (exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE))
+        exoPlayer.seekTo(clamped)
+        _playerState.update {
+            it.copy(
+                positionMs = clamped,
+                activeSubtitleText = if (it.subtitlesEnabled) SubtitleParser.findActiveCue(subtitleCues, clamped) else null,
+            )
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        seekTo(exoPlayer.currentPosition + deltaMs)
+    }
+
+    fun next() {
+        if (exoPlayer.hasNextMediaItem()) exoPlayer.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        if (exoPlayer.currentPosition > 3_500L) {
+            exoPlayer.seekTo(0L)
+        } else if (exoPlayer.hasPreviousMediaItem()) {
+            exoPlayer.seekToPreviousMediaItem()
+        } else {
+            exoPlayer.seekTo(0L)
+        }
+    }
+
+    fun setSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 3.0f)
+        exoPlayer.setPlaybackParameters(PlaybackParameters(clamped))
+        _playerState.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun cycleRepeatMode() {
+        val next = (_playerState.value.repeatMode + 1) % 3
+        exoPlayer.repeatMode = when (next) {
+            1 -> Player.REPEAT_MODE_ALL
+            2 -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        _playerState.update { it.copy(repeatMode = next) }
+    }
+
+    fun toggleShuffle() {
+        val next = !_playerState.value.shuffleEnabled
+        exoPlayer.shuffleModeEnabled = next
+        _playerState.update { it.copy(shuffleEnabled = next) }
+    }
+
+    fun cycleAspectMode() {
+        val modes = AspectMode.entries
+        val next = modes[(modes.indexOf(_playerState.value.aspectMode) + 1) % modes.size]
+        _playerState.update { it.copy(aspectMode = next) }
+    }
+
+    fun setAspectMode(mode: AspectMode) {
+        _playerState.update { it.copy(aspectMode = mode) }
+    }
+
+    fun toggleControlsLock() {
+        _playerState.update { it.copy(controlsLocked = !it.controlsLocked) }
+    }
+
+    fun setAbLoopPoint() {
+        val state = _playerState.value
+        val pos = exoPlayer.currentPosition
+        when {
+            state.loopStartMs == null -> _playerState.update { it.copy(loopStartMs = pos, loopEndMs = null) }
+            state.loopEndMs == null -> {
+                if (pos > state.loopStartMs + 500L) {
+                    _playerState.update { it.copy(loopEndMs = pos) }
+                } else {
+                    _playerState.update { it.copy(loopStartMs = pos) }
+                }
+            }
+            else -> _playerState.update { it.copy(loopStartMs = null, loopEndMs = null) }
+        }
+    }
+
+    fun clearAbLoop() {
+        _playerState.update { it.copy(loopStartMs = null, loopEndMs = null) }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        if (minutes == null || minutes <= 0) {
+            _playerState.update { it.copy(sleepTimerRemainingSec = null) }
+            return
+        }
+        var remaining = minutes * 60
+        _playerState.update { it.copy(sleepTimerRemainingSec = remaining) }
+        sleepTimerJob = scope.launch {
+            while (remaining > 0) {
+                delay(1000L)
+                remaining--
+                _playerState.update { it.copy(sleepTimerRemainingSec = remaining) }
+            }
+            exoPlayer.pause()
+            _playerState.update { it.copy(sleepTimerRemainingSec = null) }
+        }
+    }
+
+    fun loadSubtitles(fileName: String, content: String) {
+        val parsed = SubtitleParser.parse(content)
+        subtitleCues = parsed
+        val pos = exoPlayer.currentPosition
+        _playerState.update {
+            it.copy(
+                subtitleName = fileName,
+                subtitleCueCount = parsed.size,
+                subtitlesEnabled = true,
+                activeSubtitleText = SubtitleParser.findActiveCue(parsed, pos),
+            )
+        }
+    }
+
+    fun toggleSubtitles() {
+        val next = !_playerState.value.subtitlesEnabled
+        _playerState.update {
+            it.copy(
+                subtitlesEnabled = next,
+                activeSubtitleText = if (next) SubtitleParser.findActiveCue(subtitleCues, (exoPlayer.currentPosition + it.subtitleOffsetMs).coerceAtLeast(0L)) else null,
+            )
+        }
+    }
+
+    fun adjustSubtitleOffset(deltaMs: Long) {
+        _playerState.update { state ->
+            val newOffset = (state.subtitleOffsetMs + deltaMs).coerceIn(-30_000L, 30_000L)
+            state.copy(
+                subtitleOffsetMs = newOffset,
+                activeSubtitleText = if (state.subtitlesEnabled) {
+                    SubtitleParser.findActiveCue(subtitleCues, (exoPlayer.currentPosition + newOffset).coerceAtLeast(0L))
+                } else null,
+            )
+        }
+    }
+
+    fun resetSubtitleOffset() {
+        _playerState.update { it.copy(subtitleOffsetMs = 0L) }
+    }
+
+    fun toggleAudioOnlyMode() {
+        _playerState.update { it.copy(audioOnlyMode = !it.audioOnlyMode) }
+    }
+
+    fun clearSubtitles() {
+        subtitleCues = emptyList()
+        _playerState.update {
+            it.copy(subtitleName = null, subtitleCueCount = 0, activeSubtitleText = null)
+        }
+    }
+
+    fun setEqEnabled(enabled: Boolean) {
+        audioEffects.setEnabled(enabled)
+        _eqState.update { it.copy(enabled = enabled) }
+    }
+
+    fun setEqBand(bandIndex: Int, levelMb: Int) {
+        audioEffects.setBandLevel(bandIndex, levelMb)
+        _eqState.update { state ->
+            state.copy(
+                preset = EqPreset.CUSTOM,
+                bands = state.bands.map { if (it.index == bandIndex) it.copy(levelMb = levelMb) else it },
+            )
+        }
+    }
+
+    fun applyEqPreset(preset: EqPreset) {
+        _eqState.value = audioEffects.applyPreset(preset, _eqState.value)
+    }
+
+    fun setBassBoost(strength: Int) {
+        audioEffects.setBassBoost(strength)
+        _eqState.update { it.copy(bassBoostStrength = strength.coerceIn(0, 1000)) }
+    }
+
+    fun setVirtualizer(strength: Int) {
+        audioEffects.setVirtualizer(strength)
+        _eqState.update { it.copy(virtualizerStrength = strength.coerceIn(0, 1000)) }
+    }
+
+    fun setOverlayVisible(visible: Boolean) {
+        _playerState.update { it.copy(isFullscreenOverlayVisible = visible) }
+    }
+
+    fun setInPipMode(inPip: Boolean) {
+        _playerState.update { it.copy(isInPipMode = inPip) }
+    }
+
+    fun dismissError() {
+        _playerState.update { it.copy(errorMessage = null) }
+    }
+
+    private fun startProgressLoop() {
+        progressJob?.cancel()
+        progressJob = scope.launch {
+            while (true) {
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val buffered = exoPlayer.bufferedPosition.coerceAtLeast(pos)
+                val dur = exoPlayer.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
+                val state = _playerState.value
+
+                // Honor A-B loop repeat
+                val start = state.loopStartMs
+                val end = state.loopEndMs
+                if (start != null && end != null && exoPlayer.isPlaying && pos >= end) {
+                    exoPlayer.seekTo(start)
+                }
+
+                val activeCue = if (state.subtitlesEnabled && subtitleCues.isNotEmpty()) {
+                    SubtitleParser.findActiveCue(subtitleCues, (pos + state.subtitleOffsetMs).coerceAtLeast(0L))
+                } else {
+                    null
+                }
+
+                _playerState.update {
+                    it.copy(
+                        positionMs = pos,
+                        bufferedPositionMs = buffered,
+                        durationMs = dur,
+                        activeSubtitleText = activeCue,
+                    )
+                }
+
+                val now = System.currentTimeMillis()
+                if (exoPlayer.isPlaying && now - lastSavedAtMs > 5_000L) {
+                    lastSavedAtMs = now
+                    persistCurrentPosition()
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    private fun persistCurrentPosition() {
+        val item = _playerState.value.currentItem ?: return
+        val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: item.durationMs
+        scope.launch {
+            mediaRepository.savePosition(item.uri, pos, dur)
+        }
+    }
+
+    private fun BexMediaItem.toMedia3Item(): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .build()
+        return MediaItem.Builder()
+            .setUri(Uri.parse(uri))
+            .setMediaId(uri)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
+    fun release() {
+        persistCurrentPosition()
+        progressJob?.cancel()
+        sleepTimerJob?.cancel()
+        audioEffects.release()
+        exoPlayer.removeListener(listener)
+        exoPlayer.release()
+    }
+}
