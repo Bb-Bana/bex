@@ -1,0 +1,110 @@
+name: Bex Android Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/bex-screenshots.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bex-android-screenshots
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: Capture real Bex emulator screenshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+    steps:
+      - name: Check out Bex
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build Bex debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Launch emulator and capture screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            mkdir -p screenshots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop com.aistudio.bex.kxvwqz
+            adb shell monkey -p com.aistudio.bex.kxvwqz 1
+            sleep 12
+            adb shell screencap -p /sdcard/bex-home.png
+            adb pull /sdcard/bex-home.png screenshots/01-home.png
+            adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/window.xml screenshots/window-home.xml >/dev/null 2>&1 || true
+            python3 - <<'PY'
+            import re, subprocess, time
+            from pathlib import Path
+
+            tabs = [
+                ("Player", "02-player.png"),
+                ("Files", "03-files.png"),
+                ("Tools", "04-tools.png"),
+                ("Studio", "05-studio.png"),
+            ]
+            for label, filename in tabs:
+                try:
+                    xml = subprocess.check_output(
+                        ["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"],
+                        stderr=subprocess.DEVNULL, text=True
+                    )
+                    xml = subprocess.check_output(
+                        ["adb", "shell", "cat", "/sdcard/window.xml"],
+                        text=True
+                    )
+                    match = re.search(r'<node[^>]*(?:text|content-desc)="'+re.escape(label)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+                    if not match:
+                        match = re.search(r'<node[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*(?:text|content-desc)="'+re.escape(label)+r'"', xml)
+                    if match:
+                        x1,y1,x2,y2 = map(int, match.groups())
+                        subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)], check=True)
+                        time.sleep(3)
+                        subprocess.run(["adb","shell","screencap","-p","/sdcard/current.png"], check=True)
+                        subprocess.run(["adb","pull","/sdcard/current.png",f"screenshots/{filename}"], check=True, stdout=subprocess.DEVNULL)
+                    else:
+                        print(f"Tab not found in accessibility tree: {label}")
+                except Exception as exc:
+                    print(f"Could not capture {label}: {exc}")
+            PY
+
+      - name: Upload Bex screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bex-real-android-screenshots
+          path: screenshots/
+          if-no-files-found: error
+          retention-days: 14
