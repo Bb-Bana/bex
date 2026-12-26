@@ -441,9 +441,6 @@ fun FilesScreen(
                 onEditTextNode = onEditTextNode,
                 onShareNodes = onShareNodes,
                 onToggleFavoriteFile = onToggleFavoriteFile,
-                onEditTextNode = onEditTextNode,
-                onShareNodes = onShareNodes,
-                onToggleFavoriteFile = onToggleFavoriteFile,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
