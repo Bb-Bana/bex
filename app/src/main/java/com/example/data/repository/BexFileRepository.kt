@@ -1,0 +1,220 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
+import com.example.data.model.BexFileNode
+import com.example.data.model.BexMediaItem
+import com.example.data.model.DuplicateGroup
+import com.example.data.model.FileCategory
+import com.example.data.model.FileInspectorInfo
+import com.example.data.model.MediaKind
+import com.example.data.model.SortOption
+import com.example.data.model.StorageStats
+import com.example.data.model.ZipEntryInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+class BexFileRepository(private val context: Context) {
+
+    val workspaceRoot: File = File(context.filesDir, "workspace").apply {
+        if (!exists()) mkdirs()
+        listOf("Videos", "Music", "Photos", "Documents", "Archives", "Downloads").forEach { sub ->
+            File(this, sub).mkdirs()
+        }
+        val welcome = File(File(this, "Documents"), "Welcome_to_Bex.md")
+        if (!welcome.exists()) {
+            welcome.writeText(
+                """
+                # Welcome to Bex
+
+                Bex is your unified high-precision **Media Player** and **Files Manager**.
+
+                ## Quick tips
+                - Tap **Mount Folder** to connect Downloads, Music, Movies, or any SD card directory using Android's zero-permission Storage Access Framework.
+                - Tap **Pick Gallery** to play videos or inspect photos instantly.
+                - Long-press any file to multi-select for batch **Copy**, **Move**, **Compress ZIP**, or **Trash**.
+                - Tap any text, JSON, XML, SRT, or Markdown file to open the built-in **Editor**.
+                - Use **Inspector** to compute live **MD5 / SHA-1 / SHA-256** checksums and media codecs.
+                - Open the **Tools** tab to scan device storage and find exact SHA-256 duplicate files.
+                """.trimIndent()
+            )
+        }
+    }
+
+    val trashRoot: File = File(context.filesDir, "trash").apply {
+        if (!exists()) mkdirs()
+    }
+
+    suspend fun listWorkspaceDirectory(
+        dir: File = workspaceRoot,
+        showHidden: Boolean = false,
+        sort: SortOption = SortOption.NAME_ASC,
+        isTrash: Boolean = false,
+    ): List<BexFileNode> = withContext(Dispatchers.IO) {
+        val target = if (dir.exists() && dir.isDirectory) dir else workspaceRoot
+        val children = target.listFiles()?.toList().orEmpty()
+        children
+            .filter { showHidden || !it.name.startsWith(".") }
+            .map { file -> file.toNode(isTrashed = isTrash) }
+            .sortNodes(sort)
+    }
+
+    suspend fun listSafDirectory(
+        treeUriString: String,
+        showHidden: Boolean = false,
+        sort: SortOption = SortOption.NAME_ASC,
+    ): List<BexFileNode> = withContext(Dispatchers.IO) {
+        val uri = Uri.parse(treeUriString)
+        val doc = DocumentFile.fromTreeUri(context, uri)
+            ?: DocumentFile.fromSingleUri(context, uri)
+            ?: return@withContext emptyList()
+        doc.listFiles()
+            .filter { it.name != null && (showHidden || !it.name!!.startsWith(".")) }
+            .map { it.toNode() }
+            .sortNodes(sort)
+    }
+
+    suspend fun searchWorkspace(
+        query: String,
+        showHidden: Boolean = false,
+        root: File = workspaceRoot,
+    ): List<BexFileNode> = withContext(Dispatchers.IO) {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return@withContext emptyList()
+        val results = mutableListOf<BexFileNode>()
+        root.walkTopDown()
+            .onEnter { showHidden || !it.name.startsWith(".") || it == root }
+            .forEach { file ->
+                if (file != root && file.name.lowercase(Locale.ROOT).contains(q)) {
+                    results.add(file.toNode())
+                }
+            }
+        results.sortedByDescending { it.isDirectory }
+    }
+
+    suspend fun createFolder(parentPathOrUri: String, isSaf: Boolean, name: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeName = sanitizeName(name)
+                if (safeName.isEmpty()) throw IllegalArgumentException("Folder name cannot be empty")
+                if (isSaf) {
+                    val parent = DocumentFile.fromTreeUri(context, Uri.parse(parentPathOrUri))
+                        ?: throw IllegalStateException("Cannot access folder")
+                    val created = parent.createDirectory(safeName)
+                        ?: throw IllegalStateException("Could not create folder")
+                    created.uri.toString()
+                } else {
+                    val target = File(File(parentPathOrUri), safeName)
+                    if (target.exists()) throw IllegalStateException("A file or folder with that name already exists")
+                    if (!target.mkdirs()) throw IllegalStateException("Could not create folder")
+                    target.absolutePath
+                }
+            }
+        }
+
+    suspend fun createTextFile(
+        parentPathOrUri: String,
+        isSaf: Boolean,
+        name: String,
+        initialContent: String = "",
+    ): Result<BexFileNode> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = sanitizeName(name)
+            if (safeName.isEmpty()) throw IllegalArgumentException("File name cannot be empty")
+            if (isSaf) {
+                val parent = DocumentFile.fromTreeUri(context, Uri.parse(parentPathOrUri))
+                    ?: throw IllegalStateException("Cannot access folder")
+                val mime = guessMimeType(safeName)
+                val created = parent.createFile(mime, safeName)
+                    ?: throw IllegalStateException("Could not create file")
+                context.contentResolver.openOutputStream(created.uri)?.use { out ->
+                    out.write(initialContent.toByteArray(Charsets.UTF_8))
+                }
+                created.toNode()
+            } else {
+                val target = uniqueFile(File(parentPathOrUri), safeName)
+                target.writeText(initialContent, Charsets.UTF_8)
+                target.toNode()
+            }
+        }
+    }
+
+    suspend fun readTextFile(node: BexFileNode): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val maxBytes = 2 * 1024 * 1024 // 2 MB editor cap for snappy UI
+            val input: InputStream = if (node.isSaf) {
+                context.contentResolver.openInputStream(Uri.parse(node.pathOrUri))
+                    ?: throw IllegalStateException("Cannot open file stream")
+            } else {
+                FileInputStream(File(node.pathOrUri))
+            }
+            input.use { stream ->
+                val bytes = stream.readNBytesCompat(maxBytes)
+                String(bytes, Charsets.UTF_8)
+            }
+        }
+    }
+
+    suspend fun writeTextFile(node: BexFileNode, content: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = content.toByteArray(Charsets.UTF_8)
+                if (node.isSaf) {
+                    val out = context.contentResolver.openOutputStream(Uri.parse(node.pathOrUri), "wt")
+                        ?: throw IllegalStateException("Cannot open file for writing")
+                    out.use { it.write(bytes) }
+                } else {
+                    File(node.pathOrUri).writeBytes(bytes)
+                }
+            }
+        }
+
+    suspend fun rename(node: BexFileNode, newName: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeName = sanitizeName(newName)
+                if (safeName.isEmpty()) throw IllegalArgumentException("Name cannot be empty")
+                if (node.isSaf) {
+                    val doc = DocumentFile.fromSingleUri(context, Uri.parse(node.pathOrUri))
+                        ?: DocumentFile.fromTreeUri(context, Uri.parse(node.pathOrUri))
+                        ?: throw IllegalStateException("File unavailable")
+                    if (!doc.renameTo(safeName)) throw IllegalStateException("Rename failed")
+                } else {
+                    val src = File(node.pathOrUri)
+                    val dst = File(src.parentFile, safeName)
+                    if (dst.exists()) throw IllegalStateException("Destination already exists")
+                    if (!src.renameTo(dst)) throw IllegalStateException("Rename failed")
+                }
+            }
+        }
+
+    suspend fun moveToTrash(node: BexFileNode): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (node.isSaf) {
+                val doc = DocumentFile.fromSingleUri(context, Uri.parse(node.pathOrUri))
+                    ?: DocumentFile.fromTreeUri(context, Uri.parse(node.pathOrUri))
+                    ?: throw IllegalStateException("Item unavailable")
+                if (!doc.delete()) throw IllegalStateException("Could not delete item")
+            } else {
+                val src = File(node.pathOrUri)
+                if (!src.exists()) throw IllegalStateException("File not found")
