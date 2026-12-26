@@ -881,3 +881,183 @@ private fun FilePaneView(
 
 @Composable
 private fun SmallActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileListRow(
+    node: BexFileNode,
+    selected: Boolean,
+    isStarred: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onCompress: () -> Unit,
+    onExtract: () -> Unit,
+    onInspect: () -> Unit,
+    onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onToggleStar: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val tint = fileCategoryTint(node, MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(14.dp),
+            )
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (selected) Icons.Rounded.CheckCircle else fileCategoryIcon(node),
+                    contentDescription = node.category.label,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else tint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = node.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isStarred) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.Rounded.Star, contentDescription = "Starred", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                    }
+                }
+                Text(
+                    text = fileSubtitle(node),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "File actions")
+                }
+                FileContextMenu(
+                    expanded = menuExpanded,
+                    node = node,
+                    isStarred = isStarred,
+                    onDismiss = { menuExpanded = false },
+                    onOpen = onTap,
+                    onEdit = onEdit,
+                    onRename = onRename,
+                    onCopy = onCopy,
+                    onMove = onMove,
+                    onCompress = onCompress,
+                    onExtract = onExtract,
+                    onInspect = onInspect,
+                    onShare = onShare,
+                    onToggleStar = onToggleStar,
+                    onRestore = onRestore,
+                    onDelete = onDelete,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileGridCard(
+    node: BexFileNode,
+    selected: Boolean,
+    isStarred: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onCompress: () -> Unit,
+    onExtract: () -> Unit,
+    onInspect: () -> Unit,
+    onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onToggleStar: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val tint = fileCategoryTint(node, MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
+    ) {
+        Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(tint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (selected) Icons.Rounded.CheckCircle else fileCategoryIcon(node),
+                        contentDescription = null,
+                        tint = if (selected) MaterialTheme.colorScheme.primary else tint,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
