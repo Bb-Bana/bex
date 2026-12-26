@@ -878,3 +878,173 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playCompletedDownload(entity: DownloadEntity) {
         val file = File(entity.localPath)
+        if (!file.exists()) {
+            emitMessage("File not found on disk")
+            return
+        }
+        val kind = if (entity.kind == "AUDIO") MediaKind.AUDIO else MediaKind.VIDEO
+        val mediaItem = BexMediaItem(
+            uri = Uri.fromFile(file).toString(),
+            title = entity.title,
+            subtitle = "Offline • ${if (kind == MediaKind.AUDIO) "Music" else "Videos"}",
+            kind = kind,
+            sizeBytes = file.length(),
+            isRemoteStream = false,
+        )
+        playerController.playItem(mediaItem, listOf(mediaItem), settings.value.resumePlayback, openOverlay = true)
+    }
+
+    fun retryDownload(entity: DownloadEntity) = downloadRepo.retryDownload(entity)
+    fun cancelDownload(id: String) = downloadRepo.cancelDownload(id)
+    fun deleteDownload(entity: DownloadEntity, deleteFile: Boolean) {
+        downloadRepo.deleteDownload(entity, deleteFile)
+        refreshPane(false)
+        refreshStorageStats()
+    }
+    fun clearFinishedDownloads() = downloadRepo.clearFinished()
+
+    fun openDownloadsFolder() {
+        val dlDir = File(fileRepo.workspaceRoot, "Downloads").apply { mkdirs() }
+        _primaryPane.update {
+            it.copy(
+                rootType = StorageRootType.WORKSPACE,
+                currentPathOrUri = fileRepo.workspaceRoot.absolutePath,
+                isSaf = false,
+                breadcrumbs = listOf(BreadcrumbSegment("Workspace", fileRepo.workspaceRoot.absolutePath, false)),
+                selectedIds = emptySet(),
+            )
+        }
+        _activeTab.value = BexTab.FILES
+        refreshPane(false)
+    }
+
+    // ---- Favorites, Playlists & Bookmarks ----
+
+    fun toggleFavoriteMedia(item: BexMediaItem) {
+        val isFav = favorites.value.any { it.uri == item.uri }
+        viewModelScope.launch {
+            mediaRepo.toggleFavorite(item.uri, item.title, "MEDIA", item.mimeType, item.sizeBytes, isFav)
+            emitMessage(if (isFav) "Removed from favorites" else "Added to favorites")
+        }
+    }
+
+    fun toggleFavoriteFile(node: BexFileNode) {
+        val isFav = favorites.value.any { it.uri == node.pathOrUri }
+        viewModelScope.launch {
+            mediaRepo.toggleFavorite(node.pathOrUri, node.name, "FILE", node.mimeType, node.sizeBytes, isFav)
+            emitMessage(if (isFav) "Removed star" else "Starred \"${node.name}\"")
+        }
+    }
+
+    fun createPlaylist(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            mediaRepo.createPlaylist(name)
+            emitMessage("Created playlist \"$name\"")
+        }
+    }
+
+    fun deletePlaylist(id: Long) {
+        viewModelScope.launch { mediaRepo.deletePlaylist(id) }
+    }
+
+    fun addCurrentToPlaylist(playlistId: Long) {
+        val item = playerState.value.currentItem ?: return
+        viewModelScope.launch {
+            mediaRepo.addToPlaylist(playlistId, item)
+            emitMessage("Added to playlist")
+        }
+    }
+
+    fun addBookmarkAtCurrentPosition(note: String) {
+        val state = playerState.value
+        val item = state.currentItem ?: return
+        viewModelScope.launch {
+            mediaRepo.addBookmark(item.uri, item.title, state.positionMs, note)
+            emitMessage("Bookmark saved at ${formatDuration(state.positionMs)}")
+        }
+    }
+
+    fun deleteBookmark(id: Long) {
+        viewModelScope.launch { mediaRepo.deleteBookmark(id) }
+    }
+
+    // ---- Tools: Storage Analyzer & Duplicate Finder ----
+
+    fun refreshStorageStats() {
+        viewModelScope.launch {
+            _storageStats.update { it.copy(isScanning = true) }
+            val stats = fileRepo.analyzeStorage()
+            _storageStats.value = stats
+            _workspaceRecents.value = stats.largestFiles.sortedByDescending { it.lastModified }.take(6)
+        }
+    }
+
+    fun scanDuplicates() {
+        viewModelScope.launch {
+            _isScanningDuplicates.value = true
+            _duplicates.value = fileRepo.findDuplicates()
+            _isScanningDuplicates.value = false
+            val count = _duplicates.value.size
+            emitMessage(if (count == 0) "No duplicate files found in Workspace" else "Found $count duplicate group${if (count == 1) "" else "s"}")
+        }
+    }
+
+    fun deleteDuplicateKeepFirst(group: DuplicateGroup) {
+        val extras = group.files.drop(1)
+        viewModelScope.launch {
+            extras.forEach { fileRepo.moveToTrash(it) }
+            scanDuplicates()
+            refreshStorageStats()
+            refreshPane(false)
+            emitMessage("Moved ${extras.size} duplicate${if (extras.size == 1) "" else "s"} to Recycle Bin")
+        }
+    }
+
+    // ---- Settings ----
+
+    fun setDarkTheme(enabled: Boolean) = viewModelScope.launch { prefs.setDarkTheme(enabled) }
+    fun setShowHiddenFiles(enabled: Boolean) = viewModelScope.launch {
+        prefs.setShowHiddenFiles(enabled)
+        refreshPane(false)
+        if (_dualPaneEnabled.value) refreshPane(true)
+    }
+    fun setGridView(enabled: Boolean) = viewModelScope.launch { prefs.setGridView(enabled) }
+    fun setResumePlayback(enabled: Boolean) = viewModelScope.launch { prefs.setResumePlayback(enabled) }
+    fun setGestureControls(enabled: Boolean) = viewModelScope.launch { prefs.setGestureControls(enabled) }
+    fun setSubtitleFontSize(sizeSp: Float) = viewModelScope.launch { prefs.setSubtitleFontSize(sizeSp) }
+
+    override fun onCleared() {
+        super.onCleared()
+        playerController.release()
+    }
+}
+
+fun formatDuration(ms: Long): String {
+    if (ms <= 0L) return "0:00"
+    val totalSec = ms / 1000L
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", mins, secs)
+    }
+}
+
+fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unitIdx = 0
+    while (value >= 1024.0 && unitIdx < units.lastIndex) {
+        value /= 1024.0
+        unitIdx++
+    }
+    return if (unitIdx == 0) {
+        "${value.toLong()} B"
+    } else {
+        String.format(Locale.ROOT, "%.1f %s", value, units[unitIdx])
+    }
+}
