@@ -1915,7 +1915,7 @@ private fun EqualizerBottomSheet(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LyricsBottomSheet(
     lines: List<com.example.data.model.TimedLyricLine>,
