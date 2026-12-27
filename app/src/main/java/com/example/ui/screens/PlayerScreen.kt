@@ -520,16 +520,16 @@ fun PlayerScreen(
                         .background(
                             if (isAudioView) {
                                 Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.28f),
+                                    0f to Color.Black.copy(alpha = 0.18f),
                                     0.6f to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = 0.65f),
+                                    1f to Color.Black.copy(alpha = 0.48f),
                                 )
                             } else {
                                 Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.72f),
+                                    0f to Color.Black.copy(alpha = 0.56f),
                                     0.24f to Color.Transparent,
                                     0.58f to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = 0.88f),
+                                    1f to Color.Black.copy(alpha = 0.72f),
                                 )
                             }
                         )
@@ -651,10 +651,10 @@ fun PlayerScreen(
                             // Transport Orb Row
                             Surface(
                                 shape = RoundedCornerShape(28.dp),
-                                color = Color.White.copy(alpha = 0.08f),
+                                color = Color.White.copy(alpha = 0.055f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)),
+                                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1023,8 +1023,8 @@ private fun GlassIconButton(
         modifier = modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .background(Color.White.copy(alpha = 0.065f))
+            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1040,10 +1040,10 @@ private fun GlassTextChip(
 ) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.10f),
+        color = Color.White.copy(alpha = 0.065f),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -1084,10 +1084,10 @@ private fun PlayerToolChip(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.10f),
+        color = Color.White.copy(alpha = 0.065f),
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
