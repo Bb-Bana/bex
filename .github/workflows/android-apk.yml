@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: bex-android-apk-build
-  cancel-in-progress: true
+  group: bex-android-apk-build-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -57,6 +57,14 @@ jobs:
 
       - name: Run JVM unit tests and assemble debug APK
         run: gradle testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bex-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Run Android emulator smoke tests
         uses: reactivecircus/android-emulator-runner@v2
