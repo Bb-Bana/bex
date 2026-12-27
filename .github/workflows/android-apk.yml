@@ -1,10 +1,10 @@
 name: Android APK Build
 
+# Run a build only on an intentional version tag or manual release check.
+# Feature commits are batched without triggering a new APK build each time.
 on:
   push:
-    branches: [main, master]
-  pull_request:
-    branches: [main, master]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
