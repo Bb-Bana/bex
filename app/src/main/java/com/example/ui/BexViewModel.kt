@@ -842,17 +842,36 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openMusicSource(source: String, query: String) {
-        val q = Uri.encode(query.trim())
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) {
+            emitMessage("Enter a song, artist or album to search")
+            return
+        }
+        val q = Uri.encode(cleanQuery)
+        val app = getApplication<Application>()
         val url = when (source.lowercase(Locale.ROOT)) {
-            "spotify" -> "https://open.spotify.com/search/$q"
             "youtube music" -> "https://music.youtube.com/search?q=$q"
             "youtube" -> "https://www.youtube.com/results?search_query=$q"
             "ceenaija" -> "https://www.ceenaija.com/?s=$q"
+            "audius" -> "https://audius.co/search/tracks?q=$q"
+            "bandcamp" -> "https://bandcamp.com/search?q=$q"
+            "soundcloud" -> "https://soundcloud.com/search/sounds?q=$q"
             else -> return
         }
-        runCatching {
-            getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { emitMessage("Could not open $source") }
+        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (source.equals("YouTube Music", ignoreCase = true)) {
+            // Prefer the official YouTube Music app; fall back to its official web player.
+            val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .setPackage("com.google.android.apps.youtube.music")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { app.startActivity(appIntent) }
+                .recoverCatching { app.startActivity(webIntent) }
+                .onFailure { emitMessage("Could not open YouTube Music") }
+        } else {
+            runCatching { app.startActivity(webIntent) }
+                .onFailure { emitMessage("Could not open $source") }
+        }
     }
     fun loadPodcastFeed(feedUrl: String) {
         viewModelScope.launch {
