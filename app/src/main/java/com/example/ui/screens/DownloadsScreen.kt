@@ -127,9 +127,9 @@ fun DownloadsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Get Music & Movies", style = MaterialTheme.typography.headlineLarge)
+                    Text("Get", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Direct links, Podcast RSS & open public-domain catalogs",
+                        "Find music and movies you can actually save for offline playback",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -190,7 +190,7 @@ fun DownloadsScreen(
                         when (mode) {
                             "search" -> {
                                 Text(
-                                    "Search public-domain & Creative Commons music, live concerts, classic movies, and audiobooks via Internet Archive.",
+                                    "Search the Internet Archive catalog for downloadable audio and video files. Availability and reuse rights vary by item, so check the item details before saving or sharing.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -237,7 +237,7 @@ fun DownloadsScreen(
                                     } else {
                                         Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Search Music & Movies")
+                                        Text("Find downloadable files")
                                     }
                                 }
                             }
@@ -347,17 +347,7 @@ fun DownloadsScreen(
                 }
             }
 
-            // Curated Open Downloads (always immediately ready)
-            item {
-                SectionHeader(title = "Ready Open Movies & Audio")
-            }
-            items(BexDownloadRepository.featuredOpenDownloads, key = { it.id }) { openItem ->
-                SourceResultCard(
-                    item = openItem,
-                    onDownload = { onDownloadSourceItem(openItem) },
-                    onStream = { onStreamSourceItem(openItem) },
-                )
-            }
+            // Keep the discovery page focused on results from the user's actual search.
         }
 
         // Download Queue Section
