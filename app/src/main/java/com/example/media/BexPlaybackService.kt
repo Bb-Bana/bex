@@ -18,6 +18,7 @@ class BexPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val fadeHandler = Handler(Looper.getMainLooper())
     private var trackFadeEnabled = false
+    private var fadeInRunnable: Runnable? = null
     private val fadeTick = object : Runnable {
         override fun run() {
             val active = player ?: return
@@ -33,7 +34,11 @@ class BexPlaybackService : MediaSessionService() {
 
     private fun setTrackFade(enabled: Boolean) {
         trackFadeEnabled = enabled
-        if (!enabled) player?.volume = 1f
+        if (!enabled) {
+            fadeInRunnable?.let(fadeHandler::removeCallbacks)
+            fadeInRunnable = null
+            player?.volume = 1f
+        }
     }
 
     companion object {
@@ -66,7 +71,8 @@ class BexPlaybackService : MediaSessionService() {
         playbackPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 if (!trackFadeEnabled) return
-                        playbackPlayer.volume = 0f
+                fadeInRunnable?.let(fadeHandler::removeCallbacks)
+                playbackPlayer.volume = 0f
                 val startedAt = System.currentTimeMillis()
                 val fadeIn = object : Runnable {
                     override fun run() {
@@ -76,6 +82,7 @@ class BexPlaybackService : MediaSessionService() {
                         if (fraction < 1f) fadeHandler.postDelayed(this, 50L)
                     }
                 }
+                fadeInRunnable = fadeIn
                 fadeHandler.post(fadeIn)
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -91,6 +98,7 @@ class BexPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         fadeHandler.removeCallbacksAndMessages(null)
+        fadeInRunnable = null
         activeService = null
         player?.release()
         mediaSession?.release()
