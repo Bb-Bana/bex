@@ -1,12 +1,8 @@
 name: Bex Android Screenshots
 
+# Screenshot capture is an explicit milestone action, not a per-commit job.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - ".github/workflows/bex-screenshots.yml"
 
 permissions:
   contents: read
@@ -75,6 +71,7 @@ jobs:
           AVDMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager"
           echo no | "${AVDMANAGER}" create avd -f -n BexScreenshot -k "system-images;android-30;default;x86_64" --device "pixel_2"
           "${ANDROID_HOME}/emulator/emulator" -list-avds
+          export ANDROID_I_WANT_MY_TCG=yes
           nohup "${ANDROID_HOME}/emulator/emulator" \
             -avd BexScreenshot -port 5554 -no-window -no-audio -no-boot-anim \
             -no-snapshot -no-snapshot-save -no-snapshot-load -wipe-data \
