@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
 import com.example.data.model.AspectMode
 import com.example.data.model.BexMediaItem
 import com.example.data.model.EqPreset
@@ -60,6 +61,10 @@ class BexPlayerController(
         )
         .setHandleAudioBecomingNoisy(true)
         .build()
+
+    // A real Media3 session exposes play/pause/skip controls to Android System UI,
+    // including the lock screen and connected Bluetooth/headset controls.
+    private val mediaSession: MediaSession = MediaSession.Builder(context, exoPlayer).build()
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -484,6 +489,7 @@ class BexPlayerController(
         sleepTimerJob?.cancel()
         audioEffects.release()
         exoPlayer.removeListener(listener)
+        mediaSession.release()
         exoPlayer.release()
     }
 }
