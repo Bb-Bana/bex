@@ -219,6 +219,8 @@ data class BexSettings(
     val subtitleFontSizeSp: Float = 16f,
 )
 
+data class TimedLyricLine(val startMs: Long, val text: String)
+
 data class PlayerUiState(
     val currentItem: BexMediaItem? = null,
     val queue: List<BexMediaItem> = emptyList(),
@@ -248,6 +250,12 @@ data class PlayerUiState(
     val videoHeight: Int = 0,
     val isFullscreenOverlayVisible: Boolean = false,
     val isInPipMode: Boolean = false,
+    val lyrics: List<TimedLyricLine> = emptyList(),
+    val activeLyricText: String? = null,
+    val lyricsLoading: Boolean = false,
+    val lyricsMessage: String? = null,
+    val headphoneProfileActive: Boolean = false,
+    val crossfadeEnabled: Boolean = false,
 )
 
 data class TextEditorState(
