@@ -57,6 +57,7 @@ class BexPlayerController(
     private var sleepTimerJob: Job? = null
     private var lastSavedAtMs: Long = 0L
     private var lyricsJob: Job? = null
+    private var preHeadphoneEqState: EqualizerState? = null
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val outputCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = updateOutputProfile()
@@ -174,11 +175,19 @@ class BexPlayerController(
         if (hasHeadphones == _playerState.value.headphoneProfileActive) return
         _playerState.update { it.copy(headphoneProfileActive = hasHeadphones) }
         if (hasHeadphones) {
+            preHeadphoneEqState = _eqState.value
             val profiled = audioEffects.applyPreset(EqPreset.STUDIO, _eqState.value.copy(enabled = true))
             _eqState.value = profiled.copy(enabled = true)
             audioEffects.setEnabled(true)
-        } else if (_playerState.value.headphoneProfileActive.not()) {
-            // Keep the user's custom EQ when returning to the phone speaker.
+        } else {
+            preHeadphoneEqState?.let { saved ->
+                saved.bands.forEach { audioEffects.setBandLevel(it.index, it.levelMb) }
+                audioEffects.setBassBoost(saved.bassBoostStrength)
+                audioEffects.setVirtualizer(saved.virtualizerStrength)
+                audioEffects.setEnabled(saved.enabled)
+                _eqState.value = saved
+            }
+            preHeadphoneEqState = null
         }
     }
 
