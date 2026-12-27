@@ -35,6 +35,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Install emulator system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse0 libx11-6 libxcb1 libxcomposite1 libxcursor1 libxi6 libxtst6 libnss3 libxrender1 libxrandr2 libxdamage1 libxfixes3 libxkbcommon0
+
       - name: Install Android SDK components
         run: |
           set -eu
