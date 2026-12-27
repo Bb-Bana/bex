@@ -51,17 +51,25 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -no-snapshot-load -gpu swiftshader_indirect -no-metrics -wipe-data -camera-back none -camera-front none
+          emulator-boot-timeout: 900
           disable-animations: true
           script: |
             mkdir -p screenshots
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.aistudio.bex.kxvwqz
             adb shell monkey -p com.aistudio.bex.kxvwqz 1
-            sleep 12
+            adb wait-for-device
+            for i in $(seq 1 60); do
+              BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\\r")
+              [ "$BOOTED" = "1" ] && break
+              sleep 2
+            done
+            adb shell input keyevent 82 || true
+            sleep 5
             adb shell screencap -p /sdcard/bex-home.png
             adb pull /sdcard/bex-home.png screenshots/01-home.png
             adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
