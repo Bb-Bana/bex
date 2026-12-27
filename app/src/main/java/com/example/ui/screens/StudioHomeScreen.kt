@@ -191,12 +191,12 @@ fun StudioHomeScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Play anything.\nMaster every file.",
+                                text = "Your world of media.\nBeautifully organised.",
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = Color.White,
                             )
                             Text(
-                                text = "Zero-permission SAF • EQ • Subtitles • Dual-Pane • ZIP • SHA-256",
+                                text = "Music, movies and every file — together in one place.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.78f),
                                 maxLines = 1,
