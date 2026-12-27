@@ -108,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -624,6 +625,16 @@ fun PlayerScreen(
                         }
                     }
 
+                    if (playerState.controlsLocked) {
+                        LockedPlayerAmbientPanel(
+                            item = item,
+                            isPlaying = playerState.isPlaying,
+                            positionMs = playerState.positionMs,
+                            durationMs = playerState.durationMs,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
+
                     // Bottom Frosted Console Deck
                     if (!playerState.controlsLocked) {
                         Column(
@@ -884,6 +895,238 @@ fun PlayerScreen(
             },
             onDismiss = { showPlaylistSheet = false },
         )
+    }
+}
+
+@Composable
+private fun LockedPlayerAmbientPanel(
+    item: BexMediaItem,
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    val motion = rememberInfiniteTransition(label = "locked_now_playing")
+    val pulse by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "lock_glow_pulse",
+    )
+    val orbit by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(24000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "lock_orbit",
+    )
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * (0.30f + pulse * 0.035f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF55D6FF).copy(alpha = 0.12f + pulse * 0.08f),
+                        Color(0xFF8B5CF6).copy(alpha = 0.07f),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = radius * 1.65f,
+                ),
+                radius = radius * 1.65f,
+                center = center,
+            )
+            for (ring in 0..2) {
+                drawCircle(
+                    color = if (ring % 2 == 0) Color(0xFF8BE9FF) else Color(0xFFB69CFF),
+                    radius = radius * (0.82f + ring * 0.16f),
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                    alpha = 0.10f + pulse * 0.10f,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .scale(0.985f + pulse * 0.015f)
+                .clip(RoundedCornerShape(30.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.13f),
+                            Color(0xFF8B5CF6).copy(alpha = 0.075f),
+                            Color.White.copy(alpha = 0.045f),
+                        )
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.34f),
+                            Color(0xFF7DD3FC).copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.08f),
+                        )
+                    ),
+                    RoundedCornerShape(30.dp),
+                )
+                .padding(horizontal = 22.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .rotate(orbit * 0.035f)
+                    .scale(1f + pulse * 0.025f)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(26.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!item.artworkUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.artworkUri,
+                        contentDescription = "${item.title} artwork",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color(0xFF38BDF8), Color(0xFF4F46E5), Color(0xFF111827))
+                            ),
+                            radius = size.minDimension * 0.72f,
+                        )
+                        for (i in 0..5) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.10f),
+                                radius = size.minDimension * (0.18f + i * 0.10f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                            )
+                        }
+                    }
+                    Icon(
+                        Icons.Rounded.Headphones,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(9.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = "Player locked",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+            Text(
+                text = item.title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = item.subtitle.ifBlank { "BEX • NOW PLAYING" },
+                color = Color.White.copy(alpha = 0.64f),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(22.dp))
+            Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
+                val count = 42
+                val gap = 3.dp.toPx()
+                val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
+                for (i in 0 until count) {
+                    val wave = (kotlin.math.abs(kotlin.math.sin(i * 0.47f + pulse * 3.2f)) * 0.72f + 0.18f)
+                    val height = if (isPlaying) size.height * wave else size.height * 0.16f
+                    val left = i * (barWidth + gap)
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFF8BE9FF).copy(alpha = 0.92f), Color(0xFF9B8CFF).copy(alpha = 0.72f))
+                        ),
+                        topLeft = Offset(left, (size.height - height) / 2f),
+                        size = Size(barWidth, height),
+                        cornerRadius = CornerRadius(barWidth),
+                        alpha = 0.45f + pulse * 0.45f,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF67E8F9), Color(0xFFA78BFA))
+                            )
+                        ),
+                )
+            }
+            Spacer(modifier = Modifier.height(17.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isPlaying) Color(0xFF67E8F9) else Color.White.copy(alpha = 0.45f))
+                )
+                Text(
+                    text = if (isPlaying) "PLAYING • CONTROLS LOCKED" else "PAUSED • CONTROLS LOCKED",
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
     }
 }
 
