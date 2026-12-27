@@ -56,7 +56,7 @@ Design rules:
 
 - [Android Developers — Compose FAB menu](https://developer.android.com/develop/ui/compose/components/fab-menu): recommends a single FAB that reveals 2–6 related actions, keeping secondary actions hidden until needed.
 - [Android Developers — FAB in Compose](https://developer.android.com/develop/ui/compose/components/fab): FABs should represent the primary action and remain contextually relevant.
-- [Material Components — Floating toolbars](https://github.com/material-components/material-components-android/blob/master/docs/components/FloatingToolbars.md): floating toolbars are for actions relevant to the current page.
+- [Material Components — Floating toolbars](https://github.com/material-components/material-components-android/blob/master/docs/components/DockedFloatingToolbars.md): floating toolbars are for actions relevant to the current page.
 - [Android Developers — MediaSessionService background playback](https://developer.android.com/media/media3/session/background-playback): the player and media session should live in a service for reliable background playback; the service can publish current metadata and controls.
 - [Android Developers — MediaSession controls](https://developer.android.com/media/media3/session/control-playback): sessions expose playback to system UI, headphones, assistants, Wear OS, and Android Auto.
 - [Spotify — Queue and listening controls (May 2025)](https://newsroom.spotify.com/2025-05-07/experience-a-new-dimension-of-music-discovery-with-more-controls-and-enhanced-tools/): queue controls combine shuffle, repeat, sleep timer, and suggested next tracks.
