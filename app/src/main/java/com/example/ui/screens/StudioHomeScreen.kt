@@ -479,7 +479,8 @@ fun StudioHomeScreen(
         }
     }
 }
- 
+}
+
 @Composable
 private fun FloatingQuickAction(
     icon: ImageVector,
