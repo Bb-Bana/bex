@@ -1236,10 +1236,10 @@ private fun SleekAudioDeckSurface(
         ) {
             Box(
                 modifier = Modifier
-                    .size(264.dp)
+                    .size(280.dp)
                     .scale(if (isPlaying) pulse else 1f)
                     .rotate(if (isPlaying) orbit * 0.008f else 0f)
-                    .clip(RoundedCornerShape(30.dp))
+                    .clip(RoundedCornerShape(34.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(Color(0xFF31245D), Color(0xFF171528), Color(0xFF0D1726))
@@ -1249,12 +1249,12 @@ private fun SleekAudioDeckSurface(
                         1.dp,
                         Brush.linearGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.48f),
-                                Color(0xFFB7A3FF).copy(alpha = 0.30f),
-                                Color(0xFF67E8F9).copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.58f),
+                                Color(0xFFB7A3FF).copy(alpha = 0.38f),
+                                Color(0xFF67E8F9).copy(alpha = 0.30f),
                             )
                         ),
-                        RoundedCornerShape(30.dp),
+                        RoundedCornerShape(34.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
