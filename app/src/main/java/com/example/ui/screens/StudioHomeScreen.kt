@@ -203,15 +203,29 @@ fun StudioHomeScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = "BEX  •  YOUR MEDIA SPACE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Your world of media.\nBeautifully organised.",
+                                text = "Everything you love.\\nOne beautiful place.",
                                 style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White,
                             )
                             Text(
-                                text = "Music, movies and every file — together in one place.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f),
+                                text = "Listen, watch and organise without the clutter.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -225,7 +239,7 @@ fun StudioHomeScreen(
                             ) {
                                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Open Media")
+                                Text("Explore library")
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
