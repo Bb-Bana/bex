@@ -107,6 +107,7 @@ fun BexApp(viewModel: BexViewModel) {
     val mountedRoots by viewModel.mountedRoots.collectAsStateWithLifecycle()
     val streamBookmarks by viewModel.streamBookmarks.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val connectedPlayer by viewModel.playerController.connectedPlayer.collectAsStateWithLifecycle()
     val eqState by viewModel.eqState.collectAsStateWithLifecycle()
     val inspectorInfo by viewModel.inspectorInfo.collectAsStateWithLifecycle()
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
@@ -302,7 +303,7 @@ fun BexApp(viewModel: BexViewModel) {
                         )
 
                         BexTab.PLAYER -> PlayerScreen(
-                            exoPlayer = viewModel.playerController.exoPlayer,
+                            exoPlayer = connectedPlayer,
                             playerState = playerState,
                             eqState = eqState,
                             isFavorite = favorites.any { it.uri == playerState.currentItem?.uri },
@@ -497,7 +498,7 @@ fun BexApp(viewModel: BexViewModel) {
             exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
         ) {
             PlayerScreen(
-                exoPlayer = viewModel.playerController.exoPlayer,
+                exoPlayer = connectedPlayer,
                 playerState = playerState,
                 eqState = eqState,
                 isFavorite = favorites.any { it.uri == playerState.currentItem?.uri },

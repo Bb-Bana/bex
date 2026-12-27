@@ -4,6 +4,7 @@ name: Android APK Build
 # Feature commits are batched without triggering a new APK build each time.
 on:
   push:
+    branches: ["build/*"]
     tags: ["v*"]
   workflow_dispatch:
 

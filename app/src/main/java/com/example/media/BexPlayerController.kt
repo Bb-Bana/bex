@@ -1,10 +1,10 @@
 package com.example.media
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -12,8 +12,8 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.example.data.model.AspectMode
 import com.example.data.model.BexMediaItem
 import com.example.data.model.EqPreset
@@ -21,6 +21,7 @@ import com.example.data.model.EqualizerState
 import com.example.data.model.PlayerUiState
 import com.example.data.model.SubtitleCue
 import com.example.data.repository.BexMediaRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,20 +52,20 @@ class BexPlayerController(
     private var sleepTimerJob: Job? = null
     private var lastSavedAtMs: Long = 0L
 
-    val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                .build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+    // The foreground playback service owns the only ExoPlayer and MediaSession.
+    // The UI talks to that player through MediaController.
+    private var mediaController: MediaController? = null
+    private val controllerFuture = MediaController.Builder(
+        context,
+        SessionToken(context, ComponentName(context, BexPlaybackService::class.java)),
+    ).buildAsync()
+    private val controllerReady = CompletableDeferred<MediaController>()
 
-    // A real Media3 session exposes play/pause/skip controls to Android System UI,
-    // including the lock screen and connected Bluetooth/headset controls.
-    private val mediaSession: MediaSession = MediaSession.Builder(context, exoPlayer).build()
+    private val _connectedPlayer = MutableStateFlow<Player?>(null)
+    val connectedPlayer: StateFlow<Player?> = _connectedPlayer.asStateFlow()
+
+    private val player: Player
+        get() = checkNotNull(mediaController) { "Bex playback service is not connected yet" }
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -74,7 +75,7 @@ class BexPlayerController(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val isBuffering = playbackState == Player.STATE_BUFFERING
-            val duration = exoPlayer.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
+            val duration = player.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
             _playerState.update { it.copy(isBuffering = isBuffering, durationMs = duration) }
             if (playbackState == Player.STATE_READY) {
                 attachAudioEffects()
@@ -90,7 +91,7 @@ class BexPlayerController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            val idx = exoPlayer.currentMediaItemIndex
+            val idx = player.currentMediaItemIndex
             val queue = _playerState.value.queue
             val item = queue.getOrNull(idx)
             if (item != null) {
@@ -98,13 +99,13 @@ class BexPlayerController(
                     it.copy(
                         currentItem = item,
                         currentIndex = idx,
-                        durationMs = exoPlayer.duration.takeIf { d -> d > 0L } ?: item.durationMs,
+                        durationMs = player.duration.takeIf { d -> d > 0L } ?: item.durationMs,
                         errorMessage = null,
                         loopStartMs = null,
                         loopEndMs = null,
                     )
                 }
-                scope.launch { mediaRepository.recordPlayed(item, exoPlayer.currentPosition) }
+                scope.launch { mediaRepository.recordPlayed(item, player.currentPosition) }
             }
         }
 
@@ -126,12 +127,30 @@ class BexPlayerController(
     }
 
     init {
-        exoPlayer.addListener(listener)
-        startProgressLoop()
+        controllerFuture.addListener(
+            {
+                runCatching { controllerFuture.get() }
+                    .onSuccess { controller ->
+                        mediaController = controller
+                        _connectedPlayer.value = controller
+                        controller.addListener(listener)
+                        controllerReady.complete(controller)
+                        attachAudioEffects()
+                        startProgressLoop()
+                    }
+                    .onFailure { error ->
+                        controllerReady.completeExceptionally(error)
+                        _playerState.update {
+                            it.copy(errorMessage = error.localizedMessage ?: "Unable to connect to the playback service")
+                        }
+                    }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
     }
 
     private fun attachAudioEffects() {
-        val sessionId = exoPlayer.audioSessionId
+        val sessionId = BexPlaybackService.audioSessionId
         if (sessionId > 0) {
             val updated = audioEffects.attach(sessionId, _eqState.value)
             _eqState.value = updated
@@ -173,61 +192,67 @@ class BexPlayerController(
                 0L
             }
 
+            val player = controllerReady.await()
             val mediaItems = targetQueue.map { it.toMedia3Item() }
-            exoPlayer.setMediaItems(mediaItems, index, startPos)
-            exoPlayer.setPlaybackParameters(PlaybackParameters(_playerState.value.playbackSpeed))
-            exoPlayer.prepare()
-            exoPlayer.play()
+            player.setMediaItems(mediaItems, index, startPos)
+            player.setPlaybackParameters(PlaybackParameters(_playerState.value.playbackSpeed))
+            player.prepare()
+            player.play()
             mediaRepository.recordPlayed(item, startPos)
         }
     }
 
     fun enqueue(item: BexMediaItem) {
+        val player = mediaController ?: return
         val currentQueue = _playerState.value.queue
         if (currentQueue.isEmpty()) {
             playItem(item, listOf(item), openOverlay = false)
             return
         }
-        exoPlayer.addMediaItem(item.toMedia3Item())
+        player.addMediaItem(item.toMedia3Item())
         _playerState.update { it.copy(queue = currentQueue + item) }
     }
 
     fun playQueueIndex(index: Int) {
+        val player = mediaController ?: return
         val queue = _playerState.value.queue
         if (index !in queue.indices) return
-        exoPlayer.seekToDefaultPosition(index)
-        exoPlayer.prepare()
-        exoPlayer.play()
+        player.seekToDefaultPosition(index)
+        player.prepare()
+        player.play()
     }
 
     fun removeFromQueue(index: Int) {
+        val player = mediaController ?: return
         val queue = _playerState.value.queue
         if (index !in queue.indices) return
         val updated = queue.toMutableList().apply { removeAt(index) }
-        exoPlayer.removeMediaItem(index)
+        player.removeMediaItem(index)
         _playerState.update {
             it.copy(
                 queue = updated,
-                currentIndex = exoPlayer.currentMediaItemIndex.coerceAtLeast(-1),
-                currentItem = updated.getOrNull(exoPlayer.currentMediaItemIndex),
+                currentIndex = player.currentMediaItemIndex.coerceAtLeast(-1),
+                currentItem = updated.getOrNull(player.currentMediaItemIndex),
             )
         }
     }
 
     fun togglePlayPause() {
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
+        val player = mediaController ?: return
+        if (player.isPlaying) {
+            player.pause()
         } else {
-            if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                exoPlayer.seekTo(0L)
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0L)
             }
-            exoPlayer.play()
+            player.play()
         }
     }
 
     fun seekTo(positionMs: Long) {
-        val clamped = positionMs.coerceIn(0L, (exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE))
-        exoPlayer.seekTo(clamped)
+        val player = mediaController ?: return
+        val clamped = positionMs.coerceIn(0L, (player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE))
+        player.seekTo(clamped)
         _playerState.update {
             it.copy(
                 positionMs = clamped,
@@ -237,32 +262,37 @@ class BexPlayerController(
     }
 
     fun seekBy(deltaMs: Long) {
-        seekTo(exoPlayer.currentPosition + deltaMs)
+        val player = mediaController ?: return
+        seekTo(player.currentPosition + deltaMs)
     }
 
     fun next() {
-        if (exoPlayer.hasNextMediaItem()) exoPlayer.seekToNextMediaItem()
+        val player = mediaController ?: return
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
     }
 
     fun previous() {
-        if (exoPlayer.currentPosition > 3_500L) {
-            exoPlayer.seekTo(0L)
-        } else if (exoPlayer.hasPreviousMediaItem()) {
-            exoPlayer.seekToPreviousMediaItem()
+        val player = mediaController ?: return
+        if (player.currentPosition > 3_500L) {
+            player.seekTo(0L)
+        } else if (player.hasPreviousMediaItem()) {
+            player.seekToPreviousMediaItem()
         } else {
-            exoPlayer.seekTo(0L)
+            player.seekTo(0L)
         }
     }
 
     fun setSpeed(speed: Float) {
+        val player = mediaController ?: return
         val clamped = speed.coerceIn(0.25f, 3.0f)
-        exoPlayer.setPlaybackParameters(PlaybackParameters(clamped))
+        player.setPlaybackParameters(PlaybackParameters(clamped))
         _playerState.update { it.copy(playbackSpeed = clamped) }
     }
 
     fun cycleRepeatMode() {
+        val player = mediaController ?: return
         val next = (_playerState.value.repeatMode + 1) % 3
-        exoPlayer.repeatMode = when (next) {
+        player.repeatMode = when (next) {
             1 -> Player.REPEAT_MODE_ALL
             2 -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
@@ -271,8 +301,9 @@ class BexPlayerController(
     }
 
     fun toggleShuffle() {
+        val player = mediaController ?: return
         val next = !_playerState.value.shuffleEnabled
-        exoPlayer.shuffleModeEnabled = next
+        player.shuffleModeEnabled = next
         _playerState.update { it.copy(shuffleEnabled = next) }
     }
 
@@ -291,8 +322,9 @@ class BexPlayerController(
     }
 
     fun setAbLoopPoint() {
+        val player = mediaController ?: return
         val state = _playerState.value
-        val pos = exoPlayer.currentPosition
+        val pos = player.currentPosition
         when {
             state.loopStartMs == null -> _playerState.update { it.copy(loopStartMs = pos, loopEndMs = null) }
             state.loopEndMs == null -> {
@@ -324,7 +356,7 @@ class BexPlayerController(
                 remaining--
                 _playerState.update { it.copy(sleepTimerRemainingSec = remaining) }
             }
-            exoPlayer.pause()
+            mediaController?.pause()
             _playerState.update { it.copy(sleepTimerRemainingSec = null) }
         }
     }
@@ -332,7 +364,7 @@ class BexPlayerController(
     fun loadSubtitles(fileName: String, content: String) {
         val parsed = SubtitleParser.parse(content)
         subtitleCues = parsed
-        val pos = exoPlayer.currentPosition
+        val pos = mediaController?.currentPosition ?: 0L
         _playerState.update {
             it.copy(
                 subtitleName = fileName,
@@ -344,22 +376,24 @@ class BexPlayerController(
     }
 
     fun toggleSubtitles() {
+        val player = mediaController ?: return
         val next = !_playerState.value.subtitlesEnabled
         _playerState.update {
             it.copy(
                 subtitlesEnabled = next,
-                activeSubtitleText = if (next) SubtitleParser.findActiveCue(subtitleCues, (exoPlayer.currentPosition + it.subtitleOffsetMs).coerceAtLeast(0L)) else null,
+                activeSubtitleText = if (next) SubtitleParser.findActiveCue(subtitleCues, (player.currentPosition + it.subtitleOffsetMs).coerceAtLeast(0L)) else null,
             )
         }
     }
 
     fun adjustSubtitleOffset(deltaMs: Long) {
+        val player = mediaController ?: return
         _playerState.update { state ->
             val newOffset = (state.subtitleOffsetMs + deltaMs).coerceIn(-30_000L, 30_000L)
             state.copy(
                 subtitleOffsetMs = newOffset,
                 activeSubtitleText = if (state.subtitlesEnabled) {
-                    SubtitleParser.findActiveCue(subtitleCues, (exoPlayer.currentPosition + newOffset).coerceAtLeast(0L))
+                    SubtitleParser.findActiveCue(subtitleCues, (player.currentPosition + newOffset).coerceAtLeast(0L))
                 } else null,
             )
         }
@@ -425,16 +459,16 @@ class BexPlayerController(
         progressJob?.cancel()
         progressJob = scope.launch {
             while (true) {
-                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val buffered = exoPlayer.bufferedPosition.coerceAtLeast(pos)
-                val dur = exoPlayer.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                val buffered = player.bufferedPosition.coerceAtLeast(pos)
+                val dur = player.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
                 val state = _playerState.value
 
                 // Honor A-B loop repeat
                 val start = state.loopStartMs
                 val end = state.loopEndMs
-                if (start != null && end != null && exoPlayer.isPlaying && pos >= end) {
-                    exoPlayer.seekTo(start)
+                if (start != null && end != null && player.isPlaying && pos >= end) {
+                    player.seekTo(start)
                 }
 
                 val activeCue = if (state.subtitlesEnabled && subtitleCues.isNotEmpty()) {
@@ -453,7 +487,7 @@ class BexPlayerController(
                 }
 
                 val now = System.currentTimeMillis()
-                if (exoPlayer.isPlaying && now - lastSavedAtMs > 5_000L) {
+                if (player.isPlaying && now - lastSavedAtMs > 5_000L) {
                     lastSavedAtMs = now
                     persistCurrentPosition()
                 }
@@ -464,8 +498,9 @@ class BexPlayerController(
 
     private fun persistCurrentPosition() {
         val item = _playerState.value.currentItem ?: return
-        val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-        val dur = exoPlayer.duration.takeIf { it > 0L } ?: item.durationMs
+        val player = mediaController ?: return
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val dur = player.duration.takeIf { it > 0L } ?: item.durationMs
         scope.launch {
             mediaRepository.savePosition(item.uri, pos, dur)
         }
@@ -489,8 +524,9 @@ class BexPlayerController(
         progressJob?.cancel()
         sleepTimerJob?.cancel()
         audioEffects.release()
-        exoPlayer.removeListener(listener)
-        mediaSession.release()
-        exoPlayer.release()
+        mediaController?.removeListener(listener)
+        mediaController = null
+        _connectedPlayer.value = null
+        MediaController.releaseFuture(controllerFuture)
     }
 }
