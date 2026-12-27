@@ -362,6 +362,7 @@ fun BexApp(viewModel: BexViewModel) {
                             onConsumePrefilledUrl = { viewModel.consumePrefilledDownloadUrl() },
                             onStartDirectDownload = { url, title, kind -> viewModel.startDirectDownload(url, title, kind) },
                             onSearchSources = { q, kind -> viewModel.searchDownloadSources(q, kind) },
+                            onOpenMusicSource = { source, query -> viewModel.openMusicSource(source, query) },
                             onLoadPodcastFeed = { url -> viewModel.loadPodcastFeed(url) },
                             onDownloadSourceItem = { viewModel.downloadSourceItem(it) },
                             onStreamSourceItem = { viewModel.streamSourceItem(it) },
