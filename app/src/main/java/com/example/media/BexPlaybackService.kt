@@ -16,34 +16,31 @@ import androidx.media3.session.MediaSessionService
 class BexPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
-    private val crossfadeHandler = Handler(Looper.getMainLooper())
-    private var crossfadeEnabled = false
-    private var fadingOut = false
-    private val crossfadeTick = object : Runnable {
+    private val fadeHandler = Handler(Looper.getMainLooper())
+    private var trackFadeEnabled = false
+    private val fadeTick = object : Runnable {
         override fun run() {
             val active = player ?: return
-            if (crossfadeEnabled && active.isPlaying && active.hasNextMediaItem() && active.duration > 0L) {
+            if (trackFadeEnabled && active.isPlaying && active.hasNextMediaItem() && active.duration > 0L) {
                 val remaining = active.duration - active.currentPosition
                 if (remaining in 1L..3500L) {
-                    fadingOut = true
                     active.volume = (remaining.toFloat() / 3500f).coerceIn(0f, 1f)
                 }
             }
-            crossfadeHandler.postDelayed(this, 100L)
+            fadeHandler.postDelayed(this, 100L)
         }
     }
 
-    private fun setCrossfade(enabled: Boolean) {
-        crossfadeEnabled = enabled
-        fadingOut = false
+    private fun setTrackFade(enabled: Boolean) {
+        trackFadeEnabled = enabled
         if (!enabled) player?.volume = 1f
     }
 
     companion object {
         @Volatile private var activeService: BexPlaybackService? = null
 
-        fun configureCrossfade(enabled: Boolean) {
-            activeService?.setCrossfade(enabled)
+        fun configureTrackFade(enabled: Boolean) {
+            activeService?.setTrackFade(enabled)
         }
 
         @Volatile
@@ -65,22 +62,21 @@ class BexPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = playbackPlayer
-        crossfadeHandler.post(crossfadeTick)
+        fadeHandler.post(fadeTick)
         playbackPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                if (!crossfadeEnabled) return
-                fadingOut = false
-                playbackPlayer.volume = 0f
+                if (!trackFadeEnabled) return
+                        playbackPlayer.volume = 0f
                 val startedAt = System.currentTimeMillis()
                 val fadeIn = object : Runnable {
                     override fun run() {
-                        if (player !== playbackPlayer || !crossfadeEnabled) return
+                        if (player !== playbackPlayer || !trackFadeEnabled) return
                         val fraction = ((System.currentTimeMillis() - startedAt).toFloat() / 3500f).coerceIn(0f, 1f)
                         playbackPlayer.volume = fraction
-                        if (fraction < 1f) crossfadeHandler.postDelayed(this, 50L)
+                        if (fraction < 1f) fadeHandler.postDelayed(this, 50L)
                     }
                 }
-                crossfadeHandler.post(fadeIn)
+                fadeHandler.post(fadeIn)
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 Companion.audioSessionId = audioSessionId
@@ -94,7 +90,7 @@ class BexPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        crossfadeHandler.removeCallbacksAndMessages(null)
+        fadeHandler.removeCallbacksAndMessages(null)
         activeService = null
         player?.release()
         mediaSession?.release()
