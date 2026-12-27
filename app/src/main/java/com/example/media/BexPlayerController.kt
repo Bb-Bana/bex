@@ -475,6 +475,7 @@ class BexPlayerController(
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
+            .apply { artworkUri?.let { setArtworkUri(Uri.parse(it)) } }
             .build()
         return MediaItem.Builder()
             .setUri(Uri.parse(uri))
