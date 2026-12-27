@@ -353,6 +353,28 @@ class BexDownloadRepository(
     /**
      * Parses any public Podcast RSS / Atom XML feed into downloadable audio or video episodes.
      */
+    /** Search Audius' public catalogue; tracks are streamed from the provider. */
+    suspend fun searchAudiusTracks(query: String): Result<List<DownloadSourceItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = query.trim()
+            if (clean.isEmpty()) return@runCatching emptyList()
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val endpoint = "https://discoveryprovider.audius.co/v1/tracks/search?query=$encoded&app_name=Bex"
+            val tracks = JSONObject(fetchText(endpoint)).optJSONArray("data") ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until minOf(tracks.length(), 20)) {
+                    val track = tracks.optJSONObject(i) ?: continue
+                    val id = track.optString("id")
+                    val title = track.optString("title")
+                    if (id.isBlank() || title.isBlank()) continue
+                    val artist = track.optJSONObject("user")?.optString("name").orEmpty().ifBlank { "Audius artist" }
+                    val seconds = track.optLong("duration", 0L)
+                    val duration = if (seconds > 0) "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60) else ""
+                    add(DownloadSourceItem(id = "audius_$id", title = title, creator = artist, sourceLabel = "Audius • Open Music", kind = MediaKind.AUDIO, downloadUrl = "https://discoveryprovider.audius.co/v1/tracks/$id/stream?app_name=Bex", formatBadge = "Stream", durationText = duration, downloadAllowed = false))
+                }
+            }
+        }
+    }
     suspend fun fetchPodcastFeed(feedUrl: String): Result<List<DownloadSourceItem>> =
         withContext(Dispatchers.IO) {
             runCatching {

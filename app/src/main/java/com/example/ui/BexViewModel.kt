@@ -824,12 +824,13 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
             _sourceSearchResults.value = emptyList()
             val archive = downloadRepo.searchInternetArchive(query, kind)
             val commons = downloadRepo.searchWikimediaCommons(query, kind)
-            val merged = (archive.getOrNull().orEmpty() + commons.getOrNull().orEmpty())
+            val audius = if (kind == DownloadSourceKind.ALL || kind == DownloadSourceKind.MUSIC) downloadRepo.searchAudiusTracks(query) else Result.success(emptyList())
+            val merged = (audius.getOrNull().orEmpty() + archive.getOrNull().orEmpty() + commons.getOrNull().orEmpty())
                 .distinctBy { it.downloadUrl.ifBlank { it.id } }
                 .sortedBy { it.title.lowercase(Locale.ROOT) }
             _sourceSearchResults.value = merged
             if (merged.isEmpty()) {
-                val errors = listOfNotNull(archive.exceptionOrNull()?.localizedMessage, commons.exceptionOrNull()?.localizedMessage)
+                val errors = listOfNotNull(audius.exceptionOrNull()?.localizedMessage, archive.exceptionOrNull()?.localizedMessage, commons.exceptionOrNull()?.localizedMessage)
                 _sourceSearchError.value = if (errors.isNotEmpty()) {
                     "Catalogues could not be reached. Check your connection and try again."
                 } else {
@@ -840,6 +841,19 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openMusicSource(source: String, query: String) {
+        val q = Uri.encode(query.trim())
+        val url = when (source.lowercase(Locale.ROOT)) {
+            "spotify" -> "https://open.spotify.com/search/$q"
+            "youtube music" -> "https://music.youtube.com/search?q=$q"
+            "youtube" -> "https://www.youtube.com/results?search_query=$q"
+            "ceenaija" -> "https://www.ceenaija.com/?s=$q"
+            else -> return
+        }
+        runCatching {
+            getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { emitMessage("Could not open $source") }
+    }
     fun loadPodcastFeed(feedUrl: String) {
         viewModelScope.launch {
             _isSearchingSources.value = true
