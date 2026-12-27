@@ -101,6 +101,7 @@ fun DownloadsScreen(
     var directTitle by remember { mutableStateOf("") }
     var rssUrl by remember { mutableStateOf("") }
     var showQueueOnly by remember { mutableStateOf(false) }
+    var showMoreSources by remember { mutableStateOf(false) }
 
     LaunchedEffect(prefilledUrl) {
         if (!prefilledUrl.isNullOrBlank()) {
@@ -153,17 +154,24 @@ fun DownloadsScreen(
                     leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
                 FilterChip(
-                    selected = !showQueueOnly && mode == "url",
-                    onClick = { showQueueOnly = false; mode = "url" },
-                    label = { Text("Direct URL") },
-                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    selected = !showQueueOnly && showMoreSources,
+                    onClick = { showQueueOnly = false; showMoreSources = !showMoreSources },
+                    label = { Text(if (showMoreSources) "Fewer options" else "More ways") },
                 )
-                FilterChip(
-                    selected = !showQueueOnly && mode == "rss",
-                    onClick = { showQueueOnly = false; mode = "rss" },
-                    label = { Text("Podcast RSS") },
-                    leadingIcon = { Icon(Icons.Rounded.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
+                if (showMoreSources) {
+                    FilterChip(
+                        selected = !showQueueOnly && mode == "url",
+                        onClick = { showQueueOnly = false; mode = "url" },
+                        label = { Text("Direct link") },
+                        leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                    FilterChip(
+                        selected = !showQueueOnly && mode == "rss",
+                        onClick = { showQueueOnly = false; mode = "rss" },
+                        label = { Text("Podcast feed") },
+                        leadingIcon = { Icon(Icons.Rounded.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                }
                 FilterChip(
                     selected = showQueueOnly,
                     onClick = { showQueueOnly = true },
