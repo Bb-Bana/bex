@@ -126,6 +126,7 @@ fun BexApp(viewModel: BexViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showStreamDialog by remember { mutableStateOf(false) }
     var importTargetSecondary by remember { mutableStateOf(false) }
+    var pendingM3uExport by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessage.collect { msg ->
@@ -181,6 +182,31 @@ fun BexApp(viewModel: BexViewModel) {
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) viewModel.handleSubtitleUri(uri)
+    }
+
+    val m3uImportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Unable to read playlist file")
+            }.onSuccess(viewModel::importM3uPlaylist)
+                .onFailure { viewModel.emitMessage(it.localizedMessage ?: "Could not import playlist") }
+        }
+    }
+
+    val m3uExportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
+    ) { uri ->
+        if (uri != null && pendingM3uExport.isNotBlank()) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(pendingM3uExport) }
+                    ?: error("Unable to write playlist file")
+            }.onSuccess { viewModel.emitMessage("M3U playlist exported") }
+                .onFailure { viewModel.emitMessage(it.localizedMessage ?: "Could not export playlist") }
+            pendingM3uExport = ""
+        }
     }
 
     val enterPip: () -> Unit = {
@@ -348,6 +374,13 @@ fun BexApp(viewModel: BexViewModel) {
                             onApplyEqPreset = { viewModel.playerController.applyEqPreset(it) },
                             onSetBassBoost = { viewModel.playerController.setBassBoost(it) },
                             onSetVirtualizer = { viewModel.playerController.setVirtualizer(it) },
+onLoadLyrics = { viewModel.playerController.loadLyrics() },
+onImportM3u = { m3uImportPicker.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "*/*")) },
+onExportM3u = {
+    pendingM3uExport = viewModel.exportM3uPlaylist()
+    if (pendingM3uExport.isNotBlank()) m3uExportPicker.launch("Bex-Playlist.m3u")
+},
+onToggleCrossfade = { viewModel.playerController.setCrossfadeEnabled(!playerState.crossfadeEnabled) },
                             onPickGallery = {
                                 galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                             },
@@ -544,6 +577,13 @@ fun BexApp(viewModel: BexViewModel) {
                 onApplyEqPreset = { viewModel.playerController.applyEqPreset(it) },
                 onSetBassBoost = { viewModel.playerController.setBassBoost(it) },
                 onSetVirtualizer = { viewModel.playerController.setVirtualizer(it) },
+onLoadLyrics = { viewModel.playerController.loadLyrics() },
+onImportM3u = { m3uImportPicker.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "*/*")) },
+onExportM3u = {
+    pendingM3uExport = viewModel.exportM3uPlaylist()
+    if (pendingM3uExport.isNotBlank()) m3uExportPicker.launch("Bex-Playlist.m3u")
+},
+onToggleCrossfade = { viewModel.playerController.setCrossfadeEnabled(!playerState.crossfadeEnabled) },
                 onPickGallery = {
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
