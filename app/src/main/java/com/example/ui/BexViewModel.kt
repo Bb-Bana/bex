@@ -841,6 +841,19 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openMusicSource(source: String, query: String) {
+        val q = Uri.encode(query.trim())
+        val url = when (source.lowercase(Locale.ROOT)) {
+            "spotify" -> "https://open.spotify.com/search/$q"
+            "youtube music" -> "https://music.youtube.com/search?q=$q"
+            "youtube" -> "https://www.youtube.com/results?search_query=$q"
+            "ceenaija" -> "https://www.ceenaija.com/?s=$q"
+            else -> return
+        }
+        runCatching {
+            getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { emitMessage("Could not open $source") }
+    }
     fun loadPodcastFeed(feedUrl: String) {
         viewModelScope.launch {
             _isSearchingSources.value = true
