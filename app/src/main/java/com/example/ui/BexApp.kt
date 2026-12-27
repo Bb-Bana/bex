@@ -380,7 +380,7 @@ onExportM3u = {
     pendingM3uExport = viewModel.exportM3uPlaylist()
     if (pendingM3uExport.isNotBlank()) m3uExportPicker.launch("Bex-Playlist.m3u")
 },
-onToggleCrossfade = { viewModel.playerController.setCrossfadeEnabled(!playerState.crossfadeEnabled) },
+onToggleTrackFade = { viewModel.playerController.setTrackFadeEnabled(!playerState.trackFadeEnabled) },
                             onPickGallery = {
                                 galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                             },
@@ -583,7 +583,7 @@ onExportM3u = {
     pendingM3uExport = viewModel.exportM3uPlaylist()
     if (pendingM3uExport.isNotBlank()) m3uExportPicker.launch("Bex-Playlist.m3u")
 },
-onToggleCrossfade = { viewModel.playerController.setCrossfadeEnabled(!playerState.crossfadeEnabled) },
+onToggleTrackFade = { viewModel.playerController.setTrackFadeEnabled(!playerState.trackFadeEnabled) },
                 onPickGallery = {
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
