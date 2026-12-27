@@ -14,3 +14,6 @@ The player can import .m3u/.m3u8 text playlists through Android's document picke
 
 ## Music source policy
 YouTube Music opens the official app or web player. YouTube, CeeNaija, Audius, Bandcamp and SoundCloud open their official search destinations. Spotify remains omitted. Bex only downloads direct media files exposed for download by their source; it does not rip protected streams or bypass DRM.
+
+## Automated verification
+The Android build workflow runs JVM tests for synchronized LRC parsing and M3U import/export, builds the debug APK, and launches the app in an Android emulator through an instrumentation smoke test. A successful CI run verifies those automated checks; headphone behavior and playback quality still require physical-device listening tests.
