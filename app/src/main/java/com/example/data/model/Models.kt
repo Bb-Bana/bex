@@ -26,6 +26,7 @@ data class DownloadSourceItem(
     val sizeBytes: Long = 0L,
     val durationText: String = "",
     val archiveIdentifier: String? = null,
+    val downloadAllowed: Boolean = true,
 )
 
 enum class MediaKind {
