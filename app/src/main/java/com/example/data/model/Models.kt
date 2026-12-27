@@ -255,7 +255,7 @@ data class PlayerUiState(
     val lyricsLoading: Boolean = false,
     val lyricsMessage: String? = null,
     val headphoneProfileActive: Boolean = false,
-    val crossfadeEnabled: Boolean = false,
+    val trackFadeEnabled: Boolean = false,
 )
 
 data class TextEditorState(
