@@ -22,19 +22,23 @@ class BexPlaybackService : MediaSessionService() {
     private val fadeTick = object : Runnable {
         override fun run() {
             val active = player ?: return
-            if (trackFadeEnabled && active.isPlaying && active.hasNextMediaItem() && active.duration > 0L) {
+            if (!trackFadeEnabled) return
+            if (active.isPlaying && active.hasNextMediaItem() && active.duration > 0L) {
                 val remaining = active.duration - active.currentPosition
                 if (remaining in 1L..3500L) {
                     active.volume = (remaining.toFloat() / 3500f).coerceIn(0f, 1f)
                 }
             }
-            fadeHandler.postDelayed(this, 100L)
+            if (trackFadeEnabled) fadeHandler.postDelayed(this, 100L)
         }
     }
 
     private fun setTrackFade(enabled: Boolean) {
         trackFadeEnabled = enabled
-        if (!enabled) {
+        fadeHandler.removeCallbacks(fadeTick)
+        if (enabled) {
+            fadeHandler.post(fadeTick)
+        } else {
             fadeInRunnable?.let(fadeHandler::removeCallbacks)
             fadeInRunnable = null
             player?.volume = 1f
@@ -67,7 +71,6 @@ class BexPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = playbackPlayer
-        fadeHandler.post(fadeTick)
         playbackPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 if (!trackFadeEnabled) return
@@ -79,7 +82,11 @@ class BexPlaybackService : MediaSessionService() {
                         if (player !== playbackPlayer || !trackFadeEnabled) return
                         val fraction = ((System.currentTimeMillis() - startedAt).toFloat() / 3500f).coerceIn(0f, 1f)
                         playbackPlayer.volume = fraction
-                        if (fraction < 1f) fadeHandler.postDelayed(this, 50L)
+                        if (fraction < 1f) {
+                            fadeHandler.postDelayed(this, 50L)
+                        } else {
+                            fadeInRunnable = null
+                        }
                     }
                 }
                 fadeInRunnable = fadeIn
