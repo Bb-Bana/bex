@@ -147,11 +147,11 @@ fun DownloadsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Search across music services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Spotify", "YouTube Music", "YouTube", "CeeNaija").forEach { source ->
+                    listOf("YouTube Music", "YouTube", "CeeNaija", "Audius", "Bandcamp", "SoundCloud").forEach { source ->
                         FilterChip(selected = false, onClick = { onOpenMusicSource(source, searchQuery) }, label = { Text(source) })
                     }
                 }
-                Text("Audius plays inside Bex. Spotify, YouTube Music and CeeNaija open their official search pages; protected music stays with its provider.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Audius tracks can play inside Bex. YouTube Music opens its official app when installed (or its web player); YouTube, CeeNaija, Bandcamp and SoundCloud open their own search pages. Protected streams stay with their providers.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         // Source Mode Switcher
