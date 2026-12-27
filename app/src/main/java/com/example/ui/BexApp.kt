@@ -14,7 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image\nimport androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -61,7 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.dp\nimport androidx.compose.ui.draw.blur\nimport androidx.compose.foundation.layout.height
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BexMediaItem
@@ -602,48 +602,100 @@ fun BexApp(viewModel: BexViewModel) {
         )
     }
 
-    // One-time welcome shown only on the first app launch for this installation.
+    // First-launch welcome: full-screen portrait artwork with a calm glass-inspired overlay.
     if (showWelcome) {
-        AlertDialog(
-            onDismissRequest = {
-                welcomePreferences.edit().putBoolean("welcome_shown", true).apply()
-                showWelcome = false
-            },
-            title = {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "BEX",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "Your media. Your space.",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Bruce loves Shani ❤️",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text("A fresh home for your music, movies and files — with a beautiful player, useful tools and offline downloads from open media catalogues.")
-                    Text("Play locally stored media, stream a link, or discover openly available audio and films. Bex keeps your collection close and your screen uncluttered.")
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        welcomePreferences.edit().putBoolean("welcome_shown", true).apply()
-                        showWelcome = false
-                    },
+        val dismissWelcome = {
+            welcomePreferences.edit().putBoolean("welcome_shown", true).apply()
+            showWelcome = false
+        }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = dismissWelcome,
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .testTag("bex_welcome_screen"),
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.welcome_shani),
+                    contentDescription = "Welcome portrait",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Modifier.blur(2.dp)
+                            } else Modifier
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f),
+                                0.42f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.24f),
+                                1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.92f),
+                            )
+                        ),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(horizontal = 28.dp, vertical = 30.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
                 ) {
-                    Text("Let's go")
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "BEX",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f),
+                        )
+                        Text(
+                            text = "Your media.\nYour space.",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                        Text(
+                            text = "A beautiful home for everything you love to play.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.84f),
+                        )
+                    }
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
+                        Text(
+                            text = "Bruce loves Shani ❤️",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                        Text(
+                            text = "Music, movies and files — beautifully organised, ready when you are.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.84f),
+                        )
+                        androidx.compose.material3.Button(
+                            onClick = dismissWelcome,
+                            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("welcome_get_started"),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        ) {
+                            Text("Let's get started")
+                        }
+                        Text(
+                            text = "YOUR WORLD. YOUR SOUND. YOUR BEX.",
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
+                        )
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
