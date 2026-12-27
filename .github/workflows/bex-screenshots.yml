@@ -53,6 +53,9 @@ jobs:
           ANDROID_AVD_HOME: /home/runner/.android/avd
         run: |
           set -euxo pipefail
+          export PATH="${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/emulator:${PATH}"
+          command -v adb
+          command -v emulator
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           AVDMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager"
           "${SDKMANAGER}" "emulator" "system-images;android-30;default;x86_64"
