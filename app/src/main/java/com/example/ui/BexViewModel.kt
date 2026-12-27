@@ -821,14 +821,21 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isSearchingSources.value = true
             _sourceSearchError.value = null
-            downloadRepo.searchInternetArchive(query, kind)
-                .onSuccess { list ->
-                    _sourceSearchResults.value = list
-                    if (list.isEmpty()) _sourceSearchError.value = "No matching items found. Try broader keywords."
+            _sourceSearchResults.value = emptyList()
+            val archive = downloadRepo.searchInternetArchive(query, kind)
+            val commons = downloadRepo.searchWikimediaCommons(query, kind)
+            val merged = (archive.getOrNull().orEmpty() + commons.getOrNull().orEmpty())
+                .distinctBy { it.downloadUrl.ifBlank { it.id } }
+                .sortedBy { it.title.lowercase(Locale.ROOT) }
+            _sourceSearchResults.value = merged
+            if (merged.isEmpty()) {
+                val errors = listOfNotNull(archive.exceptionOrNull()?.localizedMessage, commons.exceptionOrNull()?.localizedMessage)
+                _sourceSearchError.value = if (errors.isNotEmpty()) {
+                    "Catalogues could not be reached. Check your connection and try again."
+                } else {
+                    "No downloadable matches found. Try a broader search or another category."
                 }
-                .onFailure { err ->
-                    _sourceSearchError.value = err.localizedMessage ?: "Search failed — check your connection"
-                }
+            }
             _isSearchingSources.value = false
         }
     }
