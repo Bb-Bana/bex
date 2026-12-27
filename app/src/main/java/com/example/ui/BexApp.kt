@@ -609,19 +609,27 @@ fun BexApp(viewModel: BexViewModel) {
                 showWelcome = false
             },
             title = {
-                Text(
-                    text = "Welcome to Bex",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "BEX",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Your media. Your space.",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                }
             },
             text = {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Bruce loves Shani ❤️",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Text("Your media player and file studio is ready. Enjoy exploring Bex!")
+                    Text("One beautiful place to play music and movies, discover downloadable media, and keep your files organised.")
+                    Text("Start with a song, open a video, or explore the Get library. Your next favourite is just a tap away.")
                 }
             },
             confirmButton = {
