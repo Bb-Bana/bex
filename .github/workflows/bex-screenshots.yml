@@ -47,67 +47,90 @@ jobs:
       - name: Build Bex debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Launch emulator and capture screens
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: default
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -no-snapshot-load -gpu swiftshader_indirect -no-metrics -wipe-data -camera-back none -camera-front none
-          emulator-boot-timeout: 900
-          disable-animations: true
-          script: |
-            mkdir -p screenshots
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop com.aistudio.bex.kxvwqz
-            adb shell monkey -p com.aistudio.bex.kxvwqz 1
-            adb wait-for-device
-            for i in $(seq 1 60); do
-              BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\\r")
-              [ "$BOOTED" = "1" ] && break
-              sleep 2
-            done
-            adb shell input keyevent 82 || true
+      - name: Launch Android emulator and capture screens
+        timeout-minutes: 20
+        env:
+          ANDROID_AVD_HOME: /home/runner/.android/avd
+        run: |
+          set -euxo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager"
+          "${SDKMANAGER}" "emulator" "system-images;android-30;default;x86_64"
+          echo no | "${AVDMANAGER}" create avd -n BexScreenshot -k "system-images;android-30;default;x86_64" --device "pixel_2"
+          "${ANDROID_HOME}/emulator/emulator" -list-avds
+          nohup "${ANDROID_HOME}/emulator/emulator" -avd BexScreenshot -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -no-snapshot-load -wipe-data -gpu swiftshader_indirect -no-metrics > /tmp/bex-emulator.log 2>&1 &
+          EMULATOR_PID=$!
+          echo "Started emulator process PID=${EMULATOR_PID}"
+          adb start-server
+          DEVICE=""
+          for i in $(seq 1 120); do
+            DEVICE=$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}')
+            if [ -n "$DEVICE" ]; then break; fi
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "Emulator process exited unexpectedly"
+              cat /tmp/bex-emulator.log
+              exit 1
+            fi
             sleep 5
-            adb shell screencap -p /sdcard/bex-home.png
-            adb pull /sdcard/bex-home.png screenshots/01-home.png
-            adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/window.xml screenshots/window-home.xml >/dev/null 2>&1 || true
-            python3 - <<'PY'
-            import re, subprocess, time
-            from pathlib import Path
-
-            tabs = [
-                ("Player", "02-player.png"),
-                ("Files", "03-files.png"),
-                ("Tools", "04-tools.png"),
-                ("Studio", "05-studio.png"),
-            ]
-            for label, filename in tabs:
-                try:
-                    xml = subprocess.check_output(
-                        ["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"],
-                        stderr=subprocess.DEVNULL, text=True
-                    )
-                    xml = subprocess.check_output(
-                        ["adb", "shell", "cat", "/sdcard/window.xml"],
-                        text=True
-                    )
-                    match = re.search(r'<node[^>]*(?:text|content-desc)="'+re.escape(label)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-                    if not match:
-                        match = re.search(r'<node[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*(?:text|content-desc)="'+re.escape(label)+r'"', xml)
-                    if match:
-                        x1,y1,x2,y2 = map(int, match.groups())
-                        subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)], check=True)
-                        time.sleep(3)
-                        subprocess.run(["adb","shell","screencap","-p","/sdcard/current.png"], check=True)
-                        subprocess.run(["adb","pull","/sdcard/current.png",f"screenshots/{filename}"], check=True, stdout=subprocess.DEVNULL)
-                    else:
-                        print(f"Tab not found in accessibility tree: {label}")
-                except Exception as exc:
-                    print(f"Could not capture {label}: {exc}")
-            PY
+          done
+          if [ -z "$DEVICE" ]; then
+            echo "Android emulator never registered with adb. Devices:"
+            adb devices -l
+            cat /tmp/bex-emulator.log
+            exit 1
+          fi
+          echo "ADB detected device: $DEVICE"
+          adb -s "$DEVICE" wait-for-device
+          BOOTED=""
+          for i in $(seq 1 180); do
+            BOOTED=$(adb -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)
+            if [ "$BOOTED" = "1" ]; then break; fi
+            sleep 5
+          done
+          if [ "$BOOTED" != "1" ]; then
+            echo "Emulator appeared in ADB but Android did not finish booting"
+            adb devices -l
+            cat /tmp/bex-emulator.log
+            exit 1
+          fi
+          adb -s "$DEVICE" shell settings put global window_animation_scale 0
+          adb -s "$DEVICE" shell settings put global transition_animation_scale 0
+          adb -s "$DEVICE" shell settings put global animator_duration_scale 0
+          mkdir -p screenshots
+          adb -s "$DEVICE" install -r app/build/outputs/apk/debug/app-debug.apk
+          adb -s "$DEVICE" shell am force-stop com.aistudio.bex.kxvwqz
+          adb -s "$DEVICE" shell monkey -p com.aistudio.bex.kxvwqz 1
+          sleep 12
+          adb -s "$DEVICE" shell screencap -p /sdcard/bex-home.png
+          adb -s "$DEVICE" pull /sdcard/bex-home.png screenshots/01-home.png
+          adb -s "$DEVICE" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+          adb -s "$DEVICE" pull /sdcard/window.xml screenshots/window-home.xml >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import re, subprocess, time
+          tabs = [("Player","02-player.png"),("Files","03-files.png"),("Tools","04-tools.png"),("Studio","05-studio.png")]
+          device = "emulator-5554"
+          def adb(*args):
+              return subprocess.check_output(["adb","-s",device,*args],text=True,stderr=subprocess.DEVNULL)
+          for label, filename in tabs:
+              try:
+                  adb("shell","uiautomator","dump","/sdcard/window.xml")
+                  xml=adb("shell","cat","/sdcard/window.xml")
+                  pattern=r'<node[^>]*(?:text|content-desc)="'+re.escape(label)+r'"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"'
+                  match=re.search(pattern,xml)
+                  if not match:
+                      pattern=r'<node[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*(?:text|content-desc)="'+re.escape(label)+r'"'
+                      match=re.search(pattern,xml)
+                  if match:
+                      x1,y1,x2,y2=map(int,match.groups())
+                      adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+                      time.sleep(3)
+                      adb("shell","screencap","-p","/sdcard/current.png")
+                      subprocess.run(["adb","-s",device,"pull","/sdcard/current.png",f"screenshots/{filename}"],check=True,stdout=subprocess.DEVNULL)
+                  else:
+                      print(f"Tab not found in accessibility tree: {label}")
+              except Exception as exc:
+                  print(f"Could not capture {label}: {exc}")
+          PY
 
       - name: Upload Bex screenshots
         uses: actions/upload-artifact@v4
