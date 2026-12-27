@@ -628,8 +628,8 @@ fun BexApp(viewModel: BexViewModel) {
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Text("One beautiful place to play music and movies, discover downloadable media, and keep your files organised.")
-                    Text("Start with a song, open a video, or explore the Get library. Your next favourite is just a tap away.")
+                    Text("A fresh home for your music, movies and files — with a beautiful player, useful tools and offline downloads from open media catalogues.")
+                    Text("Play locally stored media, stream a link, or discover openly available audio and films. Bex keeps your collection close and your screen uncluttered.")
                 }
             },
             confirmButton = {
