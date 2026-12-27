@@ -189,6 +189,10 @@ fun PlayerScreen(
     onApplyEqPreset: (EqPreset) -> Unit,
     onSetBassBoost: (Int) -> Unit,
     onSetVirtualizer: (Int) -> Unit,
+    onLoadLyrics: () -> Unit,
+    onImportM3u: () -> Unit,
+    onExportM3u: () -> Unit,
+    onToggleCrossfade: () -> Unit,
     onPickGallery: () -> Unit,
     onOpenMediaFile: () -> Unit,
     onOpenStreamDialog: () -> Unit,
@@ -260,6 +264,7 @@ fun PlayerScreen(
     var showSubSyncSheet by remember { mutableStateOf(false) }
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var showPlaylistSheet by remember { mutableStateOf(false) }
+    var showLyricsSheet by remember { mutableStateOf(false) }
 
     var hudIconType by remember { mutableStateOf("brightness") } // brightness, volume, seek
     var gestureHudText by remember { mutableStateOf<String?>(null) }
@@ -776,6 +781,17 @@ fun PlayerScreen(
                                 PlayerToolChip("Sleep", Icons.Rounded.Bedtime) { showSleepSheet = true; bumpInteraction() }
                                 PlayerToolChip("Bookmark", Icons.Rounded.BookmarkAdd) { showBookmarkDialog = true; bumpInteraction() }
                                 PlayerToolChip("Playlist", Icons.Rounded.PlaylistAdd) { showPlaylistSheet = true; bumpInteraction() }
+                                PlayerToolChip("Lyrics", Icons.Rounded.Subtitles) {
+                                    onLoadLyrics()
+                                    showLyricsSheet = true
+                                    bumpInteraction()
+                                }
+                                PlayerToolChip(if (playerState.crossfadeEnabled) "Fade On" else "Fade Off", Icons.Rounded.Headphones) {
+                                    onToggleCrossfade()
+                                    bumpInteraction()
+                                }
+                                PlayerToolChip("Import M3U", Icons.Rounded.PlaylistAdd) { onImportM3u(); bumpInteraction() }
+                                PlayerToolChip("Export M3U", Icons.Rounded.Download) { onExportM3u(); bumpInteraction() }
                                 PlayerToolChip(
                                     text = if (playerState.audioOnlyMode) "Video" else "Audio",
                                     icon = if (playerState.audioOnlyMode) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
@@ -880,6 +896,16 @@ fun PlayerScreen(
                 showBookmarkDialog = false
             },
             onDismiss = { showBookmarkDialog = false },
+        )
+    }
+
+    if (showLyricsSheet) {
+        LyricsBottomSheet(
+            lines = playerState.lyrics,
+            activeText = playerState.activeLyricText,
+            loading = playerState.lyricsLoading,
+            message = playerState.lyricsMessage,
+            onDismiss = { showLyricsSheet = false },
         )
     }
 
@@ -1864,6 +1890,46 @@ private fun EqualizerBottomSheet(
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LyricsBottomSheet(
+    lines: List<com.example.data.model.TimedLyricLine>,
+    activeText: String?,
+    loading: Boolean,
+    message: String?,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Synchronized lyrics", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            if (loading) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(message ?: "Finding lyrics…", style = MaterialTheme.typography.bodyMedium)
+                }
+            } else if (lines.isEmpty()) {
+                Text(message ?: "No synchronized lyrics are available for this track.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(message ?: "Lyrics", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(lines) { _, line ->
+                        Text(
+                            text = line.text,
+                            style = if (line.text == activeText) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                            color = if (line.text == activeText) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (line.text == activeText) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
         }
     }
 }
