@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFolderUpload
@@ -35,6 +42,7 @@ import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +50,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,12 +96,14 @@ fun StudioHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val openStreams = BexMediaRepository.openStreams
+    var quickActionsExpanded by remember { mutableStateOf(false) }
     val usedRatio = if (storageStats.deviceTotalBytes > 0L) {
         storageStats.deviceUsedBytes.toFloat() / storageStats.deviceTotalBytes.toFloat()
     } else 0f
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
@@ -238,56 +252,6 @@ fun StudioHomeScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Quick Launchpad Grid (2x2)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(
-                        icon = Icons.Rounded.PhotoLibrary,
-                        title = "Gallery Picker",
-                        subtitle = "Photos & videos",
-                        accent = MaterialTheme.colorScheme.primary,
-                        onClick = onPickGallery,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_pick_gallery"),
-                    )
-                    QuickActionTile(
-                        icon = Icons.Rounded.Link,
-                        title = "Stream URL",
-                        subtitle = "HLS, DASH, MP4, MP3",
-                        accent = MaterialTheme.colorScheme.secondary,
-                        onClick = onOpenStreamDialog,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_stream_url"),
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(
-                        icon = Icons.Rounded.CreateNewFolder,
-                        title = "File Manager",
-                        subtitle = "Dual-pane & ZIP",
-                        accent = MaterialTheme.colorScheme.tertiary,
-                        onClick = onOpenFilesTab,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_open_files"),
-                    )
-                    QuickActionTile(
-                        icon = Icons.Rounded.VideoLibrary,
-                        title = "Mount Folder",
-                        subtitle = "Downloads, Music, SD",
-                        accent = MaterialTheme.colorScheme.primary,
-                        onClick = onMountFolder,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_mount_folder"),
-                    )
                 }
             }
         }
@@ -453,6 +417,94 @@ fun StudioHomeScreen(
                     }
                 }
             }
+        }
+    }
+
+    // One contextual floating menu keeps the home screen clean while keeping common actions close.
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 20.dp, bottom = 22.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AnimatedVisibility(
+            visible = quickActionsExpanded,
+            enter = fadeIn() + slideInVertically { it / 3 },
+            exit = fadeOut() + slideOutVertically { it / 3 },
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FloatingQuickAction(
+                    icon = Icons.Rounded.FolderOpen,
+                    label = "Browse files",
+                    onClick = { quickActionsExpanded = false; onOpenFilesTab() },
+                    testTag = "fab_browse_files",
+                )
+                FloatingQuickAction(
+                    icon = Icons.Rounded.PhotoLibrary,
+                    label = "Choose from gallery",
+                    onClick = { quickActionsExpanded = false; onPickGallery() },
+                    testTag = "fab_gallery",
+                )
+                FloatingQuickAction(
+                    icon = Icons.Rounded.Link,
+                    label = "Play a stream",
+                    onClick = { quickActionsExpanded = false; onOpenStreamDialog() },
+                    testTag = "fab_stream",
+                )
+                FloatingQuickAction(
+                    icon = Icons.Rounded.DriveFolderUpload,
+                    label = "Mount a folder",
+                    onClick = { quickActionsExpanded = false; onMountFolder() },
+                    testTag = "fab_mount_folder",
+                )
+            }
+        }
+        FloatingActionButton(
+            onClick = { quickActionsExpanded = !quickActionsExpanded },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = CircleShape,
+            modifier = Modifier
+                .size(60.dp)
+                .testTag("home_floating_action_button"),
+        ) {
+            Icon(
+                imageVector = if (quickActionsExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                contentDescription = if (quickActionsExpanded) "Close quick actions" else "Open quick actions",
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+ 
+@Composable
+private fun FloatingQuickAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
