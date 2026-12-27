@@ -83,6 +83,7 @@ fun DownloadsScreen(
     onConsumePrefilledUrl: () -> Unit,
     onStartDirectDownload: (url: String, title: String, kind: MediaKind?) -> Unit,
     onSearchSources: (query: String, kind: DownloadSourceKind) -> Unit,
+    onOpenMusicSource: (source: String, query: String) -> Unit,
     onLoadPodcastFeed: (feedUrl: String) -> Unit,
     onDownloadSourceItem: (DownloadSourceItem) -> Unit,
     onStreamSourceItem: (DownloadSourceItem) -> Unit,
@@ -141,6 +142,18 @@ fun DownloadsScreen(
             }
         }
 
+        // External music services open their official apps or websites.
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Search across music services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Spotify", "YouTube Music", "YouTube", "CeeNaija").forEach { source ->
+                        FilterChip(selected = false, onClick = { onOpenMusicSource(source, searchQuery) }, label = { Text(source) })
+                    }
+                }
+                Text("Audius plays inside Bex. Spotify, YouTube Music and CeeNaija open their official search pages; protected music stays with its provider.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         // Source Mode Switcher
         item {
             Row(
@@ -459,26 +472,28 @@ private fun SourceResultCard(
             IconButton(onClick = onStream) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Stream ${item.title}", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDownload),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (item.downloadAllowed) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .clickable(onClick = onDownload),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Rounded.Download,
-                        contentDescription = "Download ${item.title}",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = "Download ${item.title}",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
