@@ -1,6 +1,11 @@
 package com.example.media
 
 import android.content.ComponentName
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
@@ -51,6 +56,12 @@ class BexPlayerController(
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var lastSavedAtMs: Long = 0L
+    private var lyricsJob: Job? = null
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val outputCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = updateOutputProfile()
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = updateOutputProfile()
+    }
 
     // The foreground playback service owns the only ExoPlayer and MediaSession.
     // The UI talks to that player through MediaController.
@@ -106,6 +117,7 @@ class BexPlayerController(
                     )
                 }
                 scope.launch { mediaRepository.recordPlayed(item, player.currentPosition) }
+                loadLyricsFor(item)
             }
         }
 
@@ -127,6 +139,7 @@ class BexPlayerController(
     }
 
     init {
+        audioManager.registerAudioDeviceCallback(outputCallback, Handler(Looper.getMainLooper()))
         controllerFuture.addListener(
             {
                 runCatching { controllerFuture.get() }
@@ -137,6 +150,7 @@ class BexPlayerController(
                         controllerReady.complete(controller)
                         attachAudioEffects()
                         startProgressLoop()
+                        updateOutputProfile()
                     }
                     .onFailure { error ->
                         controllerReady.completeExceptionally(error)
@@ -147,6 +161,25 @@ class BexPlayerController(
             },
             ContextCompat.getMainExecutor(context),
         )
+    }
+
+    private fun updateOutputProfile() {
+        val hasHeadphones = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
+            device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                device.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        if (hasHeadphones == _playerState.value.headphoneProfileActive) return
+        _playerState.update { it.copy(headphoneProfileActive = hasHeadphones) }
+        if (hasHeadphones) {
+            val profiled = audioEffects.applyPreset(EqPreset.STUDIO, _eqState.value.copy(enabled = true))
+            _eqState.value = profiled.copy(enabled = true)
+            audioEffects.setEnabled(true)
+        } else if (_playerState.value.headphoneProfileActive.not()) {
+            // Keep the user's custom EQ when returning to the phone speaker.
+        }
     }
 
     private fun attachAudioEffects() {
@@ -180,6 +213,10 @@ class BexPlayerController(
                 subtitleName = null,
                 activeSubtitleText = null,
                 subtitleCueCount = 0,
+                lyrics = emptyList(),
+                activeLyricText = null,
+                lyricsLoading = false,
+                lyricsMessage = null,
                 isFullscreenOverlayVisible = openOverlay,
             )
         }
@@ -279,6 +316,37 @@ class BexPlayerController(
             player.seekToPreviousMediaItem()
         } else {
             player.seekTo(0L)
+        }
+    }
+
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        BexPlaybackService.configureCrossfade(enabled)
+        _playerState.update { it.copy(crossfadeEnabled = enabled) }
+    }
+
+    fun loadLyrics() {
+        _playerState.value.currentItem?.let(::loadLyricsFor)
+    }
+
+    private fun loadLyricsFor(item: BexMediaItem) {
+        lyricsJob?.cancel()
+        _playerState.update { it.copy(lyrics = emptyList(), activeLyricText = null, lyricsLoading = true, lyricsMessage = "Looking up synchronized lyrics…") }
+        val artist = item.subtitle.substringBefore(" • ").takeIf { it.isNotBlank() && it != item.kind.name }.orEmpty()
+        lyricsJob = scope.launch {
+            LrcLyricsRepository.search(item.title, artist, item.durationMs)
+                .onSuccess { lines ->
+                    _playerState.update { state ->
+                        state.copy(
+                            lyrics = lines,
+                            lyricsLoading = false,
+                            lyricsMessage = if (lines.isEmpty()) "No synchronized lyrics found" else "Lyrics from LRCLIB",
+                            activeLyricText = lines.lastOrNull { it.startMs <= state.positionMs }?.text,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _playerState.update { it.copy(lyricsLoading = false, lyricsMessage = error.localizedMessage ?: "Lyrics unavailable") }
+                }
         }
     }
 
@@ -483,6 +551,7 @@ class BexPlayerController(
                         bufferedPositionMs = buffered,
                         durationMs = dur,
                         activeSubtitleText = activeCue,
+                        activeLyricText = state.lyrics.lastOrNull { it.startMs <= pos }?.text,
                     )
                 }
 
@@ -523,6 +592,8 @@ class BexPlayerController(
         persistCurrentPosition()
         progressJob?.cancel()
         sleepTimerJob?.cancel()
+        lyricsJob?.cancel()
+        audioManager.unregisterAudioDeviceCallback(outputCallback)
         audioEffects.release()
         mediaController?.removeListener(listener)
         mediaController = null
