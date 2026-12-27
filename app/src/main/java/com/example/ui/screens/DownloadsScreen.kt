@@ -198,7 +198,7 @@ fun DownloadsScreen(
                         when (mode) {
                             "search" -> {
                                 Text(
-                                    "Search the Internet Archive catalog for downloadable audio and video files. Availability and reuse rights vary by item, so check the item details before saving or sharing.",
+                                    "Search Internet Archive and Wikimedia Commons for downloadable music and movies. Check each item's licence before saving or sharing.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -433,6 +433,13 @@ private fun SourceResultCard(
                     item.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    item.sourceLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
