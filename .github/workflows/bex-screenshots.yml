@@ -83,7 +83,7 @@ jobs:
           adb -s "$DEVICE" wait-for-device
           BOOTED=""
           for i in $(seq 1 180); do
-            BOOTED=$(adb -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)
+            BOOTED=$(adb -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             if [ "$BOOTED" = "1" ]; then break; fi
             sleep 5
           done
@@ -115,10 +115,10 @@ jobs:
               try:
                   adb("shell","uiautomator","dump","/sdcard/window.xml")
                   xml=adb("shell","cat","/sdcard/window.xml")
-                  pattern=r'<node[^>]*(?:text|content-desc)="'+re.escape(label)+r'"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"'
+                  pattern=r'<node[^>]*(?:text|content-desc)="'+re.escape(label)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
                   match=re.search(pattern,xml)
                   if not match:
-                      pattern=r'<node[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*(?:text|content-desc)="'+re.escape(label)+r'"'
+                      pattern=r'<node[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*(?:text|content-desc)="'+re.escape(label)+r'"'
                       match=re.search(pattern,xml)
                   if match:
                       x1,y1,x2,y2=map(int,match.groups())
