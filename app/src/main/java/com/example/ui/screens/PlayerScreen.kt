@@ -192,7 +192,7 @@ fun PlayerScreen(
     onLoadLyrics: () -> Unit,
     onImportM3u: () -> Unit,
     onExportM3u: () -> Unit,
-    onToggleCrossfade: () -> Unit,
+    onToggleTrackFade: () -> Unit,
     onPickGallery: () -> Unit,
     onOpenMediaFile: () -> Unit,
     onOpenStreamDialog: () -> Unit,
@@ -806,8 +806,8 @@ fun PlayerScreen(
                                     showLyricsSheet = true
                                     bumpInteraction()
                                 }
-                                PlayerToolChip(if (playerState.crossfadeEnabled) "Fade On" else "Fade Off", Icons.Rounded.Headphones) {
-                                    onToggleCrossfade()
+                                PlayerToolChip(if (playerState.trackFadeEnabled) "Track Fade On" else "Track Fade Off", Icons.Rounded.Headphones) {
+                                    onToggleTrackFade()
                                     bumpInteraction()
                                 }
                                 PlayerToolChip("Import M3U", Icons.Rounded.PlaylistAdd) { onImportM3u(); bumpInteraction() }
