@@ -37,6 +37,7 @@ import com.example.data.repository.BexDownloadRepository
 import com.example.data.repository.BexFileRepository
 import com.example.data.repository.BexMediaRepository
 import com.example.media.BexPlayerController
+import com.example.media.M3uPlaylistCodec
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -873,6 +874,25 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { emitMessage("Could not open $source") }
         }
     }
+    fun importM3uPlaylist(content: String) {
+        val items = M3uPlaylistCodec.parse(content)
+        if (items.isEmpty()) {
+            emitMessage("No playable entries were found in that M3U playlist")
+            return
+        }
+        playerController.playItem(items.first(), items, resumeIfAvailable = false, openOverlay = true)
+        emitMessage("Imported ${items.size} playlist item${if (items.size == 1) "" else "s"}")
+    }
+
+    fun exportM3uPlaylist(): String {
+        val queue = playerState.value.queue
+        if (queue.isEmpty()) {
+            emitMessage("Add media to the playback queue before exporting")
+            return ""
+        }
+        return M3uPlaylistCodec.export(queue)
+    }
+
     fun loadPodcastFeed(feedUrl: String) {
         viewModelScope.launch {
             _isSearchingSources.value = true
