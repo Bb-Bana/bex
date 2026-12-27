@@ -23,10 +23,16 @@ class BexPlaybackService : MediaSessionService() {
         override fun run() {
             val active = player ?: return
             if (!trackFadeEnabled) return
-            if (active.isPlaying && active.hasNextMediaItem() && active.duration > 0L) {
-                val remaining = active.duration - active.currentPosition
-                if (remaining in 1L..3500L) {
-                    active.volume = (remaining.toFloat() / 3500f).coerceIn(0f, 1f)
+            if (active.isPlaying && active.duration > 0L) {
+                if (active.hasNextMediaItem()) {
+                    val remaining = active.duration - active.currentPosition
+                    active.volume = if (remaining in 1L..3500L) {
+                        (remaining.toFloat() / 3500f).coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    }
+                } else {
+                    active.volume = 1f
                 }
             }
             if (trackFadeEnabled) fadeHandler.postDelayed(this, 100L)
