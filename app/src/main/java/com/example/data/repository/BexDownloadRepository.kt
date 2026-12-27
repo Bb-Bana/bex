@@ -293,6 +293,63 @@ class BexDownloadRepository(
             }
         }
 
+
+    /**
+     * Searches Wikimedia Commons for freely licensed audio and video files.
+     * Commons exposes original file URLs and license metadata through its public API.
+     */
+    suspend fun searchWikimediaCommons(
+        query: String,
+        kind: DownloadSourceKind,
+    ): Result<List<DownloadSourceItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanQuery = query.trim()
+            if (cleanQuery.isEmpty()) return@runCatching emptyList()
+            val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+            val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrnamespace=6&gsrlimit=30&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&format=json"
+            val root = JSONObject(fetchText(endpoint))
+            val pages = root.optJSONObject("query")?.optJSONObject("pages")
+                ?: return@runCatching emptyList()
+            val results = mutableListOf<DownloadSourceItem>()
+            val keys = pages.keys()
+            while (keys.hasNext() && results.size < 18) {
+                val page = pages.optJSONObject(keys.next()) ?: continue
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+                val mime = info.optString("mime").lowercase(Locale.ROOT)
+                val isAudio = mime.startsWith("audio/")
+                val isVideo = mime.startsWith("video/")
+                if (!isAudio && !isVideo) continue
+                if (kind == DownloadSourceKind.MUSIC && !isAudio) continue
+                if (kind == DownloadSourceKind.MOVIES && !isVideo) continue
+                if (kind == DownloadSourceKind.PODCAST) continue
+                val url = info.optString("url")
+                if (!url.startsWith("https://")) continue
+                val metadata = info.optJSONObject("extmetadata")
+                val artist = metadata?.optJSONObject("Artist")?.optString("value").orEmpty()
+                    .replace(Regex("<[^>]*>"), "").trim()
+                val license = metadata?.optJSONObject("LicenseShortName")?.optString("value").orEmpty()
+                    .replace(Regex("<[^>]*>"), "").trim()
+                val creator = listOf(artist.ifBlank { "Wikimedia Commons contributor" }, license)
+                    .filter { it.isNotBlank() }.joinToString(" • ")
+                val bytes = info.optLong("size", 0L)
+                val ext = url.substringBefore('?').substringAfterLast('.', "").uppercase(Locale.ROOT)
+                results.add(
+                    DownloadSourceItem(
+                        id = "commons_${page.optString("pageid")}",
+                        title = page.optString("title").substringAfter("File:").ifBlank { "Commons media" },
+                        creator = creator,
+                        sourceLabel = "Wikimedia Commons",
+                        kind = if (isAudio) MediaKind.AUDIO else MediaKind.VIDEO,
+                        downloadUrl = url,
+                        formatBadge = ext.ifBlank { mime.substringAfter('/') }.take(6),
+                        sizeBytes = bytes,
+                    )
+                )
+            }
+            results
+        }
+    }
+
     /**
      * Parses any public Podcast RSS / Atom XML feed into downloadable audio or video episodes.
      */
