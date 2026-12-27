@@ -53,8 +53,19 @@ jobs:
           gradle --version
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --list_installed
 
-      - name: Assemble debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Run JVM unit tests and assemble debug APK
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Run Android emulator smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: gradle connectedDebugAndroidTest --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
