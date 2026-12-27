@@ -824,12 +824,13 @@ class BexViewModel(application: Application) : AndroidViewModel(application) {
             _sourceSearchResults.value = emptyList()
             val archive = downloadRepo.searchInternetArchive(query, kind)
             val commons = downloadRepo.searchWikimediaCommons(query, kind)
-            val merged = (archive.getOrNull().orEmpty() + commons.getOrNull().orEmpty())
+            val audius = if (kind == DownloadSourceKind.ALL || kind == DownloadSourceKind.MUSIC) downloadRepo.searchAudiusTracks(query) else Result.success(emptyList())
+            val merged = (audius.getOrNull().orEmpty() + archive.getOrNull().orEmpty() + commons.getOrNull().orEmpty())
                 .distinctBy { it.downloadUrl.ifBlank { it.id } }
                 .sortedBy { it.title.lowercase(Locale.ROOT) }
             _sourceSearchResults.value = merged
             if (merged.isEmpty()) {
-                val errors = listOfNotNull(archive.exceptionOrNull()?.localizedMessage, commons.exceptionOrNull()?.localizedMessage)
+                val errors = listOfNotNull(audius.exceptionOrNull()?.localizedMessage, archive.exceptionOrNull()?.localizedMessage, commons.exceptionOrNull()?.localizedMessage)
                 _sourceSearchError.value = if (errors.isNotEmpty()) {
                     "Catalogues could not be reached. Check your connection and try again."
                 } else {
