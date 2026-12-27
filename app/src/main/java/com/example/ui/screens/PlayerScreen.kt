@@ -108,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -553,17 +554,17 @@ fun PlayerScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = item.title,
+                                text = if (isAudioView) "NOW PLAYING" else item.title,
                                 color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = if (isAudioView) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = buildString {
+                                text = if (isAudioView) "BEX • IMMERSIVE AUDIO" else buildString {
                                     append(item.subtitle.ifBlank { item.kind.name })
-                                    if (playerState.videoWidth > 0 && !isAudioView) {
+                                    if (playerState.videoWidth > 0) {
                                         append(" • ${playerState.videoWidth}×${playerState.videoHeight}")
                                     }
                                 },
@@ -1138,37 +1139,89 @@ private fun SleekAudioDeckSurface(
     onSwitchToVideo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "audio_deck")
-    val rotation by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "phoenix_inspired_audio_scene")
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.035f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "artwork_breathe",
+    )
+    val orbit by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 36_000, easing = LinearEasing),
+            animation = tween(42000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "disc_rotation",
+        label = "ambient_orbit",
     )
 
     Box(
         modifier = modifier
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF151925), Color(0xFF080A10), Color(0xFF111827))
-                )
-            ),
+            .background(Color(0xFF090812)),
         contentAlignment = Alignment.Center,
     ) {
-        // Cosmic disc rings
+        // Phoenix-inspired artwork atmosphere: blurred cover art, slow color movement and a deep contrast veil.
+        if (!item.artworkUri.isNullOrBlank()) {
+            AsyncImage(
+                model = item.artworkUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.18f)
+                    .blur(34.dp),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF43308A), Color(0xFF17142B), Color(0xFF07070D))
+                        )
+                    ),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF090812).copy(alpha = 0.42f),
+                        0.48f to Color(0xFF090812).copy(alpha = 0.60f),
+                        1f to Color(0xFF05050A).copy(alpha = 0.92f),
+                    )
+                ),
+        )
+
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val maxRadius = size.minDimension * 0.44f
-            for (i in 0..8) {
-                val radius = maxRadius * (0.65f + i * 0.065f)
+            val center = Offset(size.width / 2f, size.height * 0.43f)
+            val radius = size.minDimension * 0.34f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        Color(0xFF8B5CF6).copy(alpha = 0.18f),
+                        Color(0xFF22D3EE).copy(alpha = 0.08f),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = radius * 1.9f,
+                ),
+                radius = radius * 1.9f,
+                center = center,
+            )
+            for (i in 0..3) {
                 drawCircle(
-                    color = Color(0xFF3E5877).copy(alpha = 0.10f - i * 0.006f),
-                    radius = radius,
+                    color = if (i % 2 == 0) Color(0xFFB7A3FF) else Color(0xFF8BE9FF),
+                    radius = radius * (0.82f + i * 0.14f),
                     center = center,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                    alpha = 0.055f + (pulse - 0.96f) * 0.30f,
                 )
             }
         }
@@ -1176,76 +1229,122 @@ private fun SleekAudioDeckSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp),
+                .padding(horizontal = 26.dp)
+                .padding(top = 44.dp, bottom = if (isAudioOnlyVideo) 104.dp else 84.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(240.dp)
-                    .rotate(if (isPlaying) rotation else 0f)
-                    .clip(CircleShape)
+                    .size(264.dp)
+                    .scale(if (isPlaying) pulse else 1f)
+                    .rotate(if (isPlaying) orbit * 0.008f else 0f)
+                    .clip(RoundedCornerShape(30.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF1E293B), Color(0xFF090B13), Color(0xFF334155))
+                            listOf(Color(0xFF31245D), Color(0xFF171528), Color(0xFF0D1726))
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.48f),
+                                Color(0xFFB7A3FF).copy(alpha = 0.30f),
+                                Color(0xFF67E8F9).copy(alpha = 0.22f),
+                            )
+                        ),
+                        RoundedCornerShape(30.dp),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                // Use embedded media artwork when Android exposes it; keep the vinyl fallback underneath.
                 if (!item.artworkUri.isNullOrBlank()) {
                     AsyncImage(
                         model = item.artworkUri,
                         contentDescription = "${item.title} album artwork",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(174.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                            .fillMaxSize()
+                            .padding(7.dp)
+                            .clip(RoundedCornerShape(24.dp)),
                     )
-                }
-
-                // Vinyl grooves
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    for (ring in 1..16) {
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.035f),
-                            radius = size.minDimension * ring / 34f,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                listOf(Color(0xFF6D4AFF), Color(0xFF172554), Color(0xFF0891B2))
+                            )
                         )
+                        for (ring in 1..8) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.09f),
+                                radius = size.minDimension * ring / 18f,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                            )
+                        }
                     }
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(Color(0xFF64748B).copy(alpha = 0.5f), Color(0xFF0F172A), Color(0xFF020617))
-                        ),
-                        radius = size.minDimension * 0.23f,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         Icons.Rounded.Headphones,
                         contentDescription = "Audio",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(42.dp),
+                        tint = Color.White.copy(alpha = 0.94f),
+                        modifier = Modifier.size(62.dp),
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("BEX", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(17.dp)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Equalizer,
+                        contentDescription = "Audio visualizer",
+                        tint = Color(0xFF9DEBFF),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(34.dp))
-            Text(item.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center, maxLines = 2)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(item.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, maxLines = 2)
-            Spacer(modifier = Modifier.height(32.dp))
-            BexWaveformVisualizer(
-                isPlaying = isPlaying,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                barCount = 38,
+            Spacer(modifier = Modifier.height(28.dp))
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = item.subtitle.ifBlank { "Your music, your atmosphere" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(25.dp))
+            Surface(
+                color = Color.White.copy(alpha = 0.075f),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                BexWaveformVisualizer(
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    barCount = 46,
+                )
+            }
             if (isAudioOnlyVideo) {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
                 OutlinedButton(onClick = onSwitchToVideo) {
                     Icon(Icons.Rounded.Videocam, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
