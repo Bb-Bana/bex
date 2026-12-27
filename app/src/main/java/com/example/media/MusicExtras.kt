@@ -47,34 +47,61 @@ object LrcLyricsRepository {
     }
 
     fun parseLrc(content: String): List<TimedLyricLine> {
-        val pattern = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)""")
-        return content.lineSequence().flatMap { line ->
-            val match = pattern.find(line.trim()) ?: return@flatMap emptySequence()
-            val minutes = match.groupValues[1].toLong()
-            val seconds = match.groupValues[2].toLong()
-            val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-            val text = match.groupValues[4].trim()
-            if (text.isBlank()) emptySequence() else sequenceOf(TimedLyricLine((minutes * 60 + seconds) * 1000 + fraction, text))
-        }.sortedBy { it.startMs }.toList()
+        val timestampPattern = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]""")
+        val parsed = mutableListOf<TimedLyricLine>()
+        content.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            val timestamps = timestampPattern.findAll(line).toList()
+            if (timestamps.isEmpty()) return@forEach
+            val lyric = line.substring(timestamps.last().range.last + 1).trim()
+            if (lyric.isBlank()) return@forEach
+            timestamps.forEach { match ->
+                val minutes = match.groupValues[1].toLong()
+                val seconds = match.groupValues[2].toLong()
+                val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                parsed += TimedLyricLine((minutes * 60 + seconds) * 1000 + fraction, lyric)
+            }
+        }
+        return parsed.sortedBy { it.startMs }
     }
 }
 
 object M3uPlaylistCodec {
+    /**
+     * Imports absolute URIs and absolute local paths. Relative paths are deliberately skipped:
+     * Android's document picker grants access to the playlist file, not to its sibling media.
+     * Converting a relative path against the app's working directory creates a broken URI.
+     */
     fun parse(content: String): List<BexMediaItem> {
         var pendingTitle: String? = null
-        return content.lineSequence().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#EXTM3U", true) }
+        var pendingDurationMs = 0L
+        return content.lineSequence()
+            .map { it.trim().removePrefix("\uFEFF") }
+            .filter { it.isNotBlank() }
             .mapNotNull { line ->
                 if (line.startsWith("#EXTINF:", true)) {
-                    pendingTitle = line.substringAfter(',').trim().takeIf { it.isNotBlank() }
+                    val metadata = line.substringAfter(':')
+                    val seconds = metadata.substringBefore(',').toDoubleOrNull()
+                    pendingDurationMs = seconds?.takeIf { it >= 0.0 }?.let { (it * 1000.0).toLong() } ?: 0L
+                    pendingTitle = metadata.substringAfter(',', "").trim().takeIf { it.isNotBlank() }
                     null
-                } else if (line.startsWith("#")) null else {
-                    val uri = when {
-                        line.startsWith("http://", true) || line.startsWith("https://", true) ||
-                            line.startsWith("content://", true) || line.startsWith("file://", true) -> line
-                        else -> Uri.fromFile(File(line)).toString()
+                } else if (line.startsWith("#")) {
+                    null
+                } else {
+                    val isAbsoluteUri = line.startsWith("http://", true) ||
+                        line.startsWith("https://", true) ||
+                        line.startsWith("content://", true) ||
+                        line.startsWith("file://", true) ||
+                        line.startsWith("rtsp://", true)
+                    val isAbsolutePath = line.startsWith("/")
+                    if (!isAbsoluteUri && !isAbsolutePath) {
+                        pendingTitle = null
+                        pendingDurationMs = 0L
+                        return@mapNotNull null
                     }
+
+                    val uri = if (isAbsoluteUri) line else Uri.fromFile(File(line)).toString()
                     val name = pendingTitle ?: line.substringAfterLast('/').substringAfterLast('\\').substringBefore('?')
-                    pendingTitle = null
                     val lower = line.substringBefore('?').lowercase(Locale.ROOT)
                     val kind = when {
                         lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".flac") ||
@@ -82,7 +109,17 @@ object M3uPlaylistCodec {
                         lower.endsWith(".m3u8") || lower.endsWith(".mpd") -> MediaKind.STREAM
                         else -> MediaKind.VIDEO
                     }
-                    BexMediaItem(uri = uri, title = name.ifBlank { "Playlist item" }, subtitle = "Imported M3U playlist", kind = kind, isRemoteStream = uri.startsWith("http"))
+                    val item = BexMediaItem(
+                        uri = uri,
+                        title = name.ifBlank { "Playlist item" },
+                        subtitle = "Imported M3U playlist",
+                        kind = kind,
+                        durationMs = pendingDurationMs,
+                        isRemoteStream = uri.startsWith("http", true) || uri.startsWith("rtsp://", true),
+                    )
+                    pendingTitle = null
+                    pendingDurationMs = 0L
+                    item
                 }
             }.toList()
     }
