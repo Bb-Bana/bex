@@ -328,9 +328,9 @@ class BexPlayerController(
         }
     }
 
-    fun setCrossfadeEnabled(enabled: Boolean) {
-        BexPlaybackService.configureCrossfade(enabled)
-        _playerState.update { it.copy(crossfadeEnabled = enabled) }
+    fun setTrackFadeEnabled(enabled: Boolean) {
+        BexPlaybackService.configureTrackFade(enabled)
+        _playerState.update { it.copy(trackFadeEnabled = enabled) }
     }
 
     fun loadLyrics() {
