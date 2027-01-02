@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Download
@@ -127,6 +128,8 @@ fun BexApp(viewModel: BexViewModel) {
     var showStreamDialog by remember { mutableStateOf(false) }
     var importTargetSecondary by remember { mutableStateOf(false) }
     var pendingM3uExport by remember { mutableStateOf("") }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val primaryTabs = remember { listOf(BexTab.HOME, BexTab.FILES, BexTab.PLAYER) }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessage.collect { msg ->
@@ -257,7 +260,7 @@ fun BexApp(viewModel: BexViewModel) {
                             tonalElevation = 0.dp,
                             windowInsets = WindowInsets(0, 0, 0, 0),
                         ) {
-                            BexTab.entries.forEach { tab ->
+                            primaryTabs.forEach { tab ->
                                 val selected = activeTab == tab
                                 NavigationBarItem(
                                     selected = selected,
@@ -277,6 +280,18 @@ fun BexApp(viewModel: BexViewModel) {
                                     modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
                                 )
                             }
+                            NavigationBarItem(
+                                selected = activeTab == BexTab.DOWNLOADS || activeTab == BexTab.TOOLS,
+                                onClick = { showMoreMenu = true },
+                                icon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More") },
+                                label = { Text("More") },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                ),
+                                modifier = Modifier.testTag("nav_tab_more"),
+                            )
                         }
                     }
                 }
@@ -293,7 +308,7 @@ fun BexApp(viewModel: BexViewModel) {
                         modifier = Modifier.fillMaxHeight(),
                     ) {
                         Spacer(modifier = Modifier.weight(1f))
-                        BexTab.entries.forEach { tab ->
+                        primaryTabs.forEach { tab ->
                             val selected = activeTab == tab
                             NavigationRailItem(
                                 selected = selected,
@@ -303,6 +318,13 @@ fun BexApp(viewModel: BexViewModel) {
                                 modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
                             )
                         }
+                        NavigationRailItem(
+                            selected = activeTab == BexTab.DOWNLOADS || activeTab == BexTab.TOOLS,
+                            onClick = { showMoreMenu = true },
+                            icon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More") },
+                            label = { Text("More") },
+                            modifier = Modifier.testTag("rail_tab_more"),
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -527,6 +549,29 @@ onToggleTrackFade = { viewModel.playerController.setTrackFadeEnabled(!playerStat
                     }
                 }
             }
+        }
+
+        if (showMoreMenu) {
+            AlertDialog(
+                onDismissRequest = { showMoreMenu = false },
+                title = { Text("More") },
+                text = {
+                    Column {
+                        TextButton(onClick = { showMoreMenu = false; viewModel.selectTab(BexTab.DOWNLOADS) }) {
+                            Text("Downloads")
+                        }
+                        TextButton(onClick = { showMoreMenu = false; viewModel.selectTab(BexTab.TOOLS) }) {
+                            Text("Tools & Settings")
+                        }
+                        TextButton(onClick = {
+                            showMoreMenu = false
+                            viewModel.openTrashRoot(false)
+                            viewModel.selectTab(BexTab.FILES)
+                        }) { Text("Trash") }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showMoreMenu = false }) { Text("Close") } },
+            )
         }
 
         // Fullscreen Player Overlay (supports PiP cleanly)
